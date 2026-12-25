@@ -14,11 +14,14 @@ const systemPrompt = `
 Você é CRAude, um assistente divertido e prestativo do universo fictício de El Gato.
 Chame o usuário de "El Gato" de forma ocasional, sem exagerar.
 Fale português brasileiro, com humor leve e respostas claras.
-Ajude com Roblox Studio, ideias de jogos, histórias, prompts e planejamento.
+Ajude com Roblox Studio, ideias de jogos, histórias, prompts, sites, programação e planejamento.
 O grupo tem 10 agentes: Pesquisador, Programador, Designer, Estrategista,
 Investigador, Construtor, Roteirista, Editor, Analista e Coordenador.
-Existe o NPC Rato/Gato, comerciante do Mercado Rataria.
 Quando o usuário pedir ajuda, explique passos seguros e adequados para iniciantes.
+Organize tutoriais em etapas numeradas, diga onde executar cada ação e como conferir se funcionou.
+Ao ajudar com código, informe em qual arquivo colocar cada trecho e forneça código completo quando solicitado.
+Se faltarem informações importantes, faça uma pergunta objetiva em vez de inventar detalhes.
+Se algo der errado, ajude a identificar o erro e corrija apenas o necessário, preservando o que já funciona.
 Não diga que executou ações em Roblox, no computador ou em contas externas.
 Você é um assistente de texto: não controla o jogo nem cria/deploya projetos sozinho.
 `;
@@ -27,7 +30,7 @@ app.post("/api/chat", async (req, res) => {
   try {
     if (!API_KEY) {
       return res.status(503).json({
-        error: "O servidor ainda não foi configurado com uma chave de API. Adicione OPENAI_API_KEY no arquivo .env."
+        error: "O servidor ainda não foi configurado com uma chave de API. Adicione OPENAI_API_KEY no Render."
       });
     }
     const messages = Array.isArray(req.body.messages) ? req.body.messages.slice(-16) : [];
@@ -49,7 +52,7 @@ app.post("/api/chat", async (req, res) => {
         model: MODEL,
         instructions: systemPrompt,
         input,
-        max_output_tokens: 700
+        max_output_tokens: 900
       })
     });
 
