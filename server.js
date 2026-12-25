@@ -30,7 +30,7 @@ function extractOutput(data) {
     .flatMap(item => item.content || [])
     .filter(part => part.type === "output_text")
     .map(part => part.text)
-    .join("\\n").trim();
+    .join("\n").trim();
 }
 
 app.post("/api/chat", async (req, res) => {
@@ -76,7 +76,7 @@ app.post("/api/chat", async (req, res) => {
         console.error("Grok API error:", data);
         return res.status(502).json({ error: "O Grok não respondeu. Confira a configuração do servidor." });
       }
-      answer = extractOutput(data);
+      answer = data.choices?.[0]?.message?.content || "";
     } else {
       if (!ANTHROPIC_API_KEY) return res.status(503).json({ error: "Claude ainda não está configurado neste servidor." });
       const response = await fetch("https://api.anthropic.com/v1/messages", {
