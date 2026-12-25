@@ -11,6 +11,14 @@ const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
 const XAI_API_KEY = process.env.XAI_API_KEY;
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
 
+app.get("/api/status", (_req, res) => {
+  res.json({
+    openai: Boolean(OPENAI_API_KEY),
+    grok: Boolean(XAI_API_KEY),
+    claude: Boolean(ANTHROPIC_API_KEY)
+  });
+});
+
 const prompts = {
   openai: `Você é CRAude, assistente do universo fictício El Gato. Sua função principal é ajudar com programação, Roblox Studio, sites, lógica e dúvidas gerais. Fale português brasileiro, seja claro e explique passo a passo para iniciantes. Ao dar código, diga em qual arquivo colocar e como testar. Não invente ações que não executou.`,
   grok: `Você é Grok dentro do site CRAude. Sua função é brainstorming, ideias criativas, humor leve, nomes, conceitos e alternativas. Fale português brasileiro, seja criativo sem perder a clareza. Quando pedirem um projeto, ofereça ideias organizadas e práticas. Não invente que pesquisou na internet se não usou busca.`,
