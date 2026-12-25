@@ -62,13 +62,14 @@ app.post("/api/chat", async (req, res) => {
       answer = extractOutput(data);
     } else if (provider === "grok") {
       if (!XAI_API_KEY) return res.status(503).json({ error: "Grok ainda não está configurado neste servidor." });
-      const response = await fetch("https://api.x.ai/v1/chat/completions", {
+      const response = await fetch("https://api.x.ai/v1/responses", {
         method: "POST",
         headers: { "Authorization": `Bearer ${XAI_API_KEY}`, "Content-Type": "application/json" },
         body: JSON.stringify({
-          model: process.env.XAI_MODEL || "grok-3",
-          messages: [{ role: "system", content: prompts.grok }, ...input],
-          max_tokens: 900
+          model: process.env.XAI_MODEL || "grok-4.7",
+          instructions: prompts.grok,
+          input,
+          max_output_tokens: 900
         })
       });
       const data = await response.json();
@@ -76,7 +77,7 @@ app.post("/api/chat", async (req, res) => {
         console.error("Grok API error:", data);
         return res.status(502).json({ error: "O Grok não respondeu. Confira a configuração do servidor." });
       }
-      answer = data.choices?.[0]?.message?.content || "";
+      answer = extractOutput(data);
     } else {
       if (!ANTHROPIC_API_KEY) return res.status(503).json({ error: "Claude ainda não está configurado neste servidor." });
       const response = await fetch("https://api.anthropic.com/v1/messages", {
@@ -98,7 +99,7 @@ app.post("/api/chat", async (req, res) => {
         console.error("Claude API error:", data);
         return res.status(502).json({ error: "O Claude não respondeu. Confira a configuração do servidor." });
       }
-      answer = (data.content || []).filter(part => part.type === "text").map(part => part.text).join("\\n").trim();
+      answer = (data.content || []).filter(part => part.type === "text").map(part => part.text).join("\n").trim();
     }
 
     return res.json({ reply: answer || "Não consegui montar uma resposta. Tente novamente." });
