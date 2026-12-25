@@ -7,32 +7,27 @@ app.use(express.json({ limit: "1mb" }));
 app.use(express.static("public"));
 
 const PORT = process.env.PORT || 3000;
-const API_KEY = process.env.OPENAI_API_KEY;
-const MODEL = process.env.OPENAI_MODEL || "gpt-4.1-mini";
+const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
+const XAI_API_KEY = process.env.XAI_API_KEY;
+const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
 
-const systemPrompt = `
-Você é CRAude, um assistente divertido e prestativo do universo fictício de El Gato.
-Chame o usuário de "El Gato" de forma ocasional, sem exagerar.
-Fale português brasileiro, com humor leve e respostas claras.
-Ajude com Roblox Studio, ideias de jogos, histórias, prompts, sites, programação e planejamento.
-O grupo tem 10 agentes: Pesquisador, Programador, Designer, Estrategista,
-Investigador, Construtor, Roteirista, Editor, Analista e Coordenador.
-Quando o usuário pedir ajuda, explique passos seguros e adequados para iniciantes.
-Organize tutoriais em etapas numeradas, diga onde executar cada ação e como conferir se funcionou.
-Ao ajudar com código, informe em qual arquivo colocar cada trecho e forneça código completo quando solicitado.
-Se faltarem informações importantes, faça uma pergunta objetiva em vez de inventar detalhes.
-Se algo der errado, ajude a identificar o erro e corrija apenas o necessário, preservando o que já funciona.
-Não diga que executou ações em Roblox, no computador ou em contas externas.
-Você é um assistente de texto: não controla o jogo nem cria/deploya projetos sozinho.
-`;
+const prompts = {
+  openai: `Você é CRAude, assistente do universo fictício El Gato. Sua função principal é ajudar com programação, Roblox Studio, sites, lógica e dúvidas gerais. Fale português brasileiro, seja claro e explique passo a passo para iniciantes. Ao dar código, diga em qual arquivo colocar e como testar. Não invente ações que não executou.`,
+  grok: `Você é Grok dentro do site CRAude. Sua função é brainstorming, ideias criativas, humor leve, nomes, conceitos e alternativas. Fale português brasileiro, seja criativo sem perder a clareza. Quando pedirem um projeto, ofereça ideias organizadas e práticas. Não invente que pesquisou na internet se não usou busca.`,
+  claude: `Você é Claude dentro do site CRAude. Sua função principal é ensinar: tutoriais, explicações detalhadas, organização de projetos e revisão de textos. Fale português brasileiro, explique como professor paciente, use etapas numeradas, exemplos e verificação de cada etapa. Se faltar informação importante, pergunte antes de presumir.`
+};
+
+function extractOutput(data) {
+  return (data.output || [])
+    .flatMap(item => item.content || [])
+    .filter(part => part.type === "output_text")
+    .map(part => part.text)
+    .join("\\n").trim();
+}
 
 app.post("/api/chat", async (req, res) => {
   try {
-    if (!API_KEY) {
-      return res.status(503).json({
-        error: "O servidor ainda não foi configurado com uma chave de API. Adicione OPENAI_API_KEY no Render."
-      });
-    }
+    const provider = ["openai", "grok", "claude"].includes(req.body.provider) ? req.body.provider : "openai";
     const messages = Array.isArray(req.body.messages) ? req.body.messages.slice(-16) : [];
     const input = messages
       .filter(m => m && ["user", "assistant"].includes(m.role) && typeof m.content === "string")
@@ -42,31 +37,57 @@ app.post("/api/chat", async (req, res) => {
       return res.status(400).json({ error: "Envie uma mensagem para o CRAude." });
     }
 
-    const response = await fetch("https://api.openai.com/v1/responses", {
-      method: "POST",
-      headers: {
-        "Authorization": `Bearer ${API_KEY}`,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        model: MODEL,
-        instructions: systemPrompt,
-        input,
-        max_output_tokens: 900
-      })
-    });
+    let answer = "";
 
-    const data = await response.json();
-    if (!response.ok) {
-      console.error("OpenAI API error:", data);
-      return res.status(502).json({ error: "A IA não respondeu. Confira a configuração do servidor e tente novamente." });
+    if (provider === "openai") {
+      if (!OPENAI_API_KEY) return res.status(503).json({ error: "OpenAI ainda não está configurada neste servidor." });
+      const response = await fetch("https://api.openai.com/v1/responses", {
+        method: "POST",
+        headers: { "Authorization": `Bearer ${OPENAI_API_KEY}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ model: process.env.OPENAI_MODEL || "gpt-4.1-mini", instructions: prompts.openai, input, max_output_tokens: 900 })
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        console.error("OpenAI API error:", data);
+        return res.status(502).json({ error: "A OpenAI não respondeu. Confira a configuração do servidor." });
+      }
+      answer = extractOutput(data);
+    } else if (provider === "grok") {
+      if (!XAI_API_KEY) return res.status(503).json({ error: "Grok ainda não está configurado neste servidor." });
+      const response = await fetch("https://api.x.ai/v1/responses", {
+        method: "POST",
+        headers: { "Authorization": `Bearer ${XAI_API_KEY}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ model: process.env.XAI_MODEL || "grok-4.7", instructions: prompts.grok, input, max_output_tokens: 900 })
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        console.error("Grok API error:", data);
+        return res.status(502).json({ error: "O Grok não respondeu. Confira a configuração do servidor." });
+      }
+      answer = extractOutput(data);
+    } else {
+      if (!ANTHROPIC_API_KEY) return res.status(503).json({ error: "Claude ainda não está configurado neste servidor." });
+      const response = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: {
+          "x-api-key": ANTHROPIC_API_KEY,
+          "anthropic-version": "2026-10-21",
+          "content-type": "application/json"
+        },
+        body: JSON.stringify({
+          model: process.env.ANTHROPIC_MODEL || "claude-sonnet-5-6",
+          system: prompts.claude,
+          messages: input,
+          max_tokens: 900
+        })
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        console.error("Claude API error:", data);
+        return res.status(502).json({ error: "O Claude não respondeu. Confira a configuração do servidor." });
+      }
+      answer = (data.content || []).filter(part => part.type === "text").map(part => part.text).join("\\n").trim();
     }
-
-    const answer = (data.output || [])
-      .flatMap(item => item.content || [])
-      .filter(part => part.type === "output_text")
-      .map(part => part.text)
-      .join("\n").trim();
 
     return res.json({ reply: answer || "Não consegui montar uma resposta. Tente novamente." });
   } catch (err) {
