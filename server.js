@@ -62,10 +62,14 @@ app.post("/api/chat", async (req, res) => {
       answer = extractOutput(data);
     } else if (provider === "grok") {
       if (!XAI_API_KEY) return res.status(503).json({ error: "Grok ainda não está configurado neste servidor." });
-      const response = await fetch("https://api.x.ai/v1/responses", {
+      const response = await fetch("https://api.x.ai/v1/chat/completions", {
         method: "POST",
         headers: { "Authorization": `Bearer ${XAI_API_KEY}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ model: process.env.XAI_MODEL || "grok-4.7", instructions: prompts.grok, input, max_output_tokens: 900 })
+        body: JSON.stringify({
+          model: process.env.XAI_MODEL || "grok-3",
+          messages: [{ role: "system", content: prompts.grok }, ...input],
+          max_tokens: 900
+        })
       });
       const data = await response.json();
       if (!response.ok) {
@@ -79,11 +83,11 @@ app.post("/api/chat", async (req, res) => {
         method: "POST",
         headers: {
           "x-api-key": ANTHROPIC_API_KEY,
-          "anthropic-version": "2026-10-21",
+          "anthropic-version": "2023-06-01",
           "content-type": "application/json"
         },
         body: JSON.stringify({
-          model: process.env.ANTHROPIC_MODEL || "claude-sonnet-5-6",
+          model: process.env.ANTHROPIC_MODEL || "claude-sonnet-4-5-20250929",
           system: prompts.claude,
           messages: input,
           max_tokens: 900
