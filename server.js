@@ -72,18 +72,25 @@ app.post("/api/chat", async (req, res) => {
       role: m.role === "assistant" ? "model" : "user",
       parts: [{ text: m.content }]
     }));
-    const model = process.env.GEMINI_MODEL || "gemini-3.8-flash";
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: "POST",
-      headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: prompts[provider] }] },
-        contents,
-        generationConfig: { maxOutputTokens: 1200 }
-      }),
-      signal: AbortSignal.timeout(35000)
-    });
-    const data = await response.json();
+    const configuredModel = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+    const modelsToTry = [...new Set([configuredModel, "gemini-2.5-flash"])];
+    let response;
+    let data;
+    for (const model of modelsToTry) {
+      response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+        method: "POST",
+        headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: prompts[provider] }] },
+          contents,
+          generationConfig: { maxOutputTokens: 1200 }
+        }),
+        signal: AbortSignal.timeout(35000)
+      });
+      data = await response.json();
+      if (response.ok || ![429, 503].includes(response.status) || model === modelsToTry[modelsToTry.length - 1]) break;
+      console.warn(`Gemini model ${model} returned ${response.status}; trying fallback model.`);
+    }
     if (!response.ok) {
       console.error("Gemini API error:", { status: response.status, message: data.error?.message });
       return res.status(502).json({ error: "O Gemini não respondeu. Confira a chave, o acesso à API e o modelo configurados no Render." });
