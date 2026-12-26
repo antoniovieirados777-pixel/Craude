@@ -74,8 +74,9 @@ app.post("/api/chat", async (req, res) => {
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: prompts[provider] }] },
         contents,
-        generationConfig: { maxOutputTokens: 1800 }
-      })
+        generationConfig: { maxOutputTokens: 1200 }
+      }),
+      signal: AbortSignal.timeout(35000)
     });
     const data = await response.json();
     if (!response.ok) {
@@ -96,8 +97,11 @@ app.post("/api/chat", async (req, res) => {
 
     return res.json({ reply: answer });
   } catch (err) {
-    console.error("CRAude chat error:", err);
-    return res.status(500).json({ error: "Erro interno no servidor." });
+    if (err?.name === "TimeoutError" || err?.name === "AbortError") {
+      return res.status(504).json({ error: "O Gemini demorou demais para responder. Tente novamente em alguns instantes." });
+    }
+    console.error("CRAude chat error:", err?.message || err);
+    return res.status(500).json({ error: "Erro interno no servidor. Confira os registros do Render." });
   }
 });
 app.listen(PORT, () => console.log(`CRAude online em http://localhost:${PORT}`));
