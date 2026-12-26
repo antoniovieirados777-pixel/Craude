@@ -4,7 +4,8 @@ import dotenv from "dotenv";
 dotenv.config();
 const app = express();
 app.use(express.json({ limit: "1mb" }));
-app.use(express.static("public"));
+app.use((req, res, next) => { if (req.path === "/" || req.path.endsWith(".html")) res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate"); next(); });
+app.use(express.static("public", { etag: false, lastModified: false, maxAge: 0 }));
 
 const PORT = process.env.PORT || 3000;
 const sharedGeminiKey = process.env.GEMINI_API_KEY;
