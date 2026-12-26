@@ -93,7 +93,7 @@ app.post("/api/chat", async (req, res) => {
     }
     if (!response.ok) {
       console.error("Gemini API error:", { status: response.status, message: data.error?.message });
-      return res.status(502).json({ error: "O Gemini não respondeu. Confira a chave, o acesso à API e o modelo configurados no Render." });
+      return res.json({ reply: "Mensagem automática do CRAude: este chat está temporariamente sem resposta da IA. Sua mensagem não foi perdida nesta tela. Tente novamente em alguns instantes ou confira a conexão no Render.", fallback: true });
     }
 
     const answer = (data.candidates || [])
@@ -104,7 +104,7 @@ app.post("/api/chat", async (req, res) => {
 
     if (!answer) {
       console.error("Gemini returned no text:", data);
-      return res.status(502).json({ error: "O Gemini recebeu a mensagem, mas não retornou texto. Tente novamente." });
+      return res.json({ reply: "Mensagem automática do CRAude: a IA não retornou texto desta vez. Tente novamente em alguns instantes.", fallback: true });
     }
 
     return res.json({ reply: answer });
@@ -113,7 +113,7 @@ app.post("/api/chat", async (req, res) => {
       return res.status(504).json({ error: "O Gemini demorou demais para responder. Tente novamente em alguns instantes." });
     }
     console.error("CRAude chat error:", err?.message || err);
-    return res.status(500).json({ error: "Erro interno no servidor. Confira os registros do Render." });
+    return res.json({ reply: "Mensagem automática do CRAude: não foi possível conectar à IA agora. Tente novamente em alguns instantes. Esta mensagem não foi gerada pelo chat selecionado.", fallback: true });
   }
 });
 app.listen(PORT, () => console.log(`CRAude online em http://localhost:${PORT}`));
