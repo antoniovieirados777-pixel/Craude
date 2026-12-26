@@ -74,8 +74,9 @@ app.post("/api/chat", async (req, res) => {
       role: m.role === "assistant" ? "model" : "user",
       parts: [{ text: m.content }]
     }));
-    const configuredModel = process.env.GEMINI_MODEL || "gemini-2.5-flash";
-    const modelsToTry = [...new Set([configuredModel, "gemini-2.5-flash", "gemini-2.0-flash"])];
+    const configuredModel = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+    // O primeiro modelo é o recomendado pelo erro retornado pela API para contas novas.
+    const modelsToTry = [...new Set([configuredModel, "gemini-3.8-flash"])];
     let response;
     let data;
     for (const model of modelsToTry) {
@@ -90,12 +91,13 @@ app.post("/api/chat", async (req, res) => {
         signal: AbortSignal.timeout(35000)
       });
       data = await response.json();
-      if (response.ok || ![429, 503].includes(response.status) || model === modelsToTry[modelsToTry.length - 1]) break;
+      if (response.ok || ![404, 429, 500, 502, 503].includes(response.status) || model === modelsToTry[modelsToTry.length - 1]) break;
       console.warn(`Gemini model ${model} returned ${response.status}; trying fallback model.`);
     }
     if (!response.ok) {
       console.error("Gemini API error:", { status: response.status, message: data.error?.message });
-      return res.json({ reply: "Mensagem automática do CRAude: este chat está temporariamente sem resposta da IA. Sua mensagem não foi perdida nesta tela. Tente novamente em alguns instantes ou confira a conexão no Render.", fallback: true });
+      const reason = response.status === 404 ? "O modelo configurado não está disponível para esta chave." : response.status === 429 ? "O limite de uso da API foi atingido. Aguarde e tente novamente." : response.status === 401 || response.status === 403 ? "A chave Gemini foi recusada ou não tem permissão." : "A API Gemini está temporariamente indisponível.";
+      return res.json({ reply: `Mensagem automática do CRAude: ${reason} Este não é seu chat; a IA não respondeu. Confira a chave, o acesso ao modelo e os limites no Google AI Studio.`, fallback: true });
     }
 
     const answer = (data.candidates || [])
@@ -120,23 +122,48 @@ app.post("/api/chat", async (req, res) => {
 });
 app.post("/api/image", async (req, res) => {
   try {
-    const provider = ["openai", "gemini"].includes(req.body.provider) ? req.body.provider : "gemini";
+    const provider = ["openai", "grok", "claude", "gemini"].includes(req.body.provider) ? req.body.provider : "gemini";
     const apiKey = geminiKeys[provider];
     const prompt = typeof req.body.prompt === "string" ? req.body.prompt.trim().slice(0, 2000) : "";
     if (!apiKey) return res.status(503).json({ error: "Configure GEMINI_API_KEY no Render." });
     if (!prompt) return res.status(400).json({ error: "Descreva a imagem que deseja criar." });
-    const model = process.env.GEMINI_IMAGE_MODEL || "gemini-2.5-flash-image";
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: "POST", headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
-      body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: `Crie uma imagem original com esta descrição: ${prompt}` }] }], generationConfig: { responseModalities: ["TEXT", "IMAGE"] } }),
-      signal: AbortSignal.timeout(60000)
+    const configuredImageModel = process.env.GEMINI_IMAGE_MODEL || "gemini-3.1-flash-lite-image";
+    const imageModels = [...new Set([configuredImageModel, "gemini-2.5-flash-image"])];
+    let response;
+    let data;
+    for (const model of imageModels) {
+      response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+        method: "POST", headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: `Crie uma imagem original com esta descrição: ${prompt}` }] }],
+          generationConfig: { responseModalities: ["IMAGE"] }
+        }),
+        signal: AbortSignal.timeout(90000)
+      });
+      data = await response.json().catch(() => ({}));
+      if (response.ok || ![404, 429, 500, 502, 503].includes(response.status) || model === imageModels[imageModels.length - 1]) break;
+      console.warn(`Gemini image model ${model} returned ${response.status}; trying fallback model.`);
+    }
+    if (!response.ok) {
+      const status = response.status;
+      console.error("Gemini image error:", { status, message: data.error?.message });
+      const message = status === 404 ? "Nenhum modelo de imagem configurado está disponível para esta chave." :
+        status === 429 ? "O limite de geração de imagens da API foi atingido. Aguarde e tente novamente." :
+        status === 401 || status === 403 ? "A chave Gemini foi recusada ou não tem permissão para gerar imagens." :
+        "O serviço de geração de imagens está temporariamente indisponível.";
+      return res.status(status).json({ error: message });
+    }
+    const parts = (data.candidates || []).flatMap(candidate => candidate.content?.parts || []);
+    const imagePart = parts.find(part => {
+      const inline = part.inlineData || part.inline_data;
+      return inline?.data && (inline.mimeType || inline.mime_type || "").startsWith("image/");
     });
-    const data = await response.json();
-    if (!response.ok) { console.error("Gemini image error:", { status: response.status, message: data.error?.message }); return res.status(response.status).json({ error: "O gerador de imagens não respondeu. Confira a disponibilidade do modelo e os limites da chave Gemini." }); }
-    const parts = (data.candidates || []).flatMap(c => c.content?.parts || []);
-    const imagePart = parts.find(p => p.inlineData?.data && p.inlineData?.mimeType?.startsWith("image/"));
-    if (!imagePart) return res.status(502).json({ error: "O modelo não retornou uma imagem desta vez. Tente outra descrição." });
-    return res.json({ image: `data:${imagePart.inlineData.mimeType};base64,${imagePart.inlineData.data}` });
+    if (!imagePart) {
+      const blockReason = data.promptFeedback?.blockReason;
+      return res.status(502).json({ error: blockReason ? "O pedido foi bloqueado pelo filtro de segurança. Tente uma descrição diferente." : "O modelo respondeu, mas não enviou uma imagem. Tente novamente." });
+    }
+    const inline = imagePart.inlineData || imagePart.inline_data;
+    return res.json({ image: `data:${inline.mimeType || inline.mime_type};base64,${inline.data}` });
   } catch (err) { console.error("CRAude image error:", err?.message || err); return res.status(504).json({ error: "A criação da imagem demorou demais. Tente novamente." }); }
 });
 app.listen(PORT, () => console.log(`CRAude online em http://localhost:${PORT}`));
