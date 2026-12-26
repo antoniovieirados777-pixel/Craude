@@ -72,8 +72,8 @@ app.post("/api/chat", async (req, res) => {
       role: m.role === "assistant" ? "model" : "user",
       parts: [{ text: m.content }]
     }));
-    const configuredModel = process.env.GEMINI_MODEL || "gemini-2.5-flash";
-    const modelsToTry = [...new Set([configuredModel, "gemini-2.5-flash"])];
+    const configuredModel = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+    const modelsToTry = [...new Set([configuredModel, "gemini-3.5-flash-lite"])];
     let response;
     let data;
     for (const model of modelsToTry) {
