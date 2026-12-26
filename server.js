@@ -63,10 +63,10 @@ app.post("/api/chat", async (req, res) => {
       return res.status(400).json({ error: "Envie uma mensagem para o CRAude." });
     }
 
-    if (!GEMINI_API_KEY) {
-      return res.status(503).json({ error: "Configure GEMINI_API_KEY no Render para ativar todas as IAs do CRAude." });
+    const apiKey = geminiKeys[provider];
+    if (!apiKey) {
+      return res.status(503).json({ error: "Configure uma chave Gemini no Environment do Render." });
     }
-
     // Todas as opções do CRAude usam a mesma API Gemini; cada uma mantém seu estilo de resposta.
     const contents = input.map(m => ({
       role: m.role === "assistant" ? "model" : "user",
