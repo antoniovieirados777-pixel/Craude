@@ -7,15 +7,20 @@ app.use(express.json({ limit: "1mb" }));
 app.use(express.static("public"));
 
 const PORT = process.env.PORT || 3000;
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+const sharedGeminiKey = process.env.GEMINI_API_KEY;
+const geminiKeys = {
+  openai: process.env.GEMINI_API_KEY_CRAUDE || sharedGeminiKey,
+  grok: process.env.GEMINI_API_KEY_GROK || sharedGeminiKey,
+  claude: process.env.GEMINI_API_KEY_CLAUDE || sharedGeminiKey,
+  gemini: process.env.GEMINI_API_KEY_GEMINI || sharedGeminiKey
+};
 
 app.get("/api/status", (_req, res) => {
-  const ready = Boolean(GEMINI_API_KEY);
   res.json({
-    openai: ready,
-    grok: ready,
-    claude: ready,
-    gemini: ready
+    openai: Boolean(geminiKeys.openai),
+    grok: Boolean(geminiKeys.grok),
+    claude: Boolean(geminiKeys.claude),
+    gemini: Boolean(geminiKeys.gemini)
   });
 });
 
@@ -70,7 +75,7 @@ app.post("/api/chat", async (req, res) => {
     const model = process.env.GEMINI_MODEL || "gemini-3.8-flash";
     const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: "POST",
-      headers: { "x-goog-api-key": GEMINI_API_KEY, "Content-Type": "application/json" },
+      headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: prompts[provider] }] },
         contents,
