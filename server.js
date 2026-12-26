@@ -58,6 +58,8 @@ app.post("/api/chat", async (req, res) => {
     const input = messages
       .filter(m => m && ["user", "assistant"].includes(m.role) && typeof m.content === "string")
       .map(m => ({ role: m.role, content: m.content.slice(0, 5000) }));
+    const mode = ["information", "work"].includes(req.body.mode) ? req.body.mode : "information";
+    const modeInstruction = mode === "work" ? "MODO TRABALHO: transforme o pedido em um resultado prático. Entregue plano, etapas, arquivos/código quando solicitados, critérios de conclusão e testes. Não diga que executou ações externas que não realizou." : "MODO INFORMAÇÃO: explique fatos e conceitos com clareza, contexto, exemplos e ressalvas. Diferencie fatos confirmados de hipóteses.";
 
     if (!input.length || input[input.length - 1].role !== "user") {
       return res.status(400).json({ error: "Envie uma mensagem para o CRAude." });
@@ -72,8 +74,8 @@ app.post("/api/chat", async (req, res) => {
       role: m.role === "assistant" ? "model" : "user",
       parts: [{ text: m.content }]
     }));
-    const configuredModel = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
-    const modelsToTry = [...new Set([configuredModel, "gemini-3.5-flash-lite"])];
+    const configuredModel = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+    const modelsToTry = [...new Set([configuredModel, "gemini-2.5-flash", "gemini-2.0-flash"])];
     let response;
     let data;
     for (const model of modelsToTry) {
@@ -81,7 +83,7 @@ app.post("/api/chat", async (req, res) => {
         method: "POST",
         headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
         body: JSON.stringify({
-          systemInstruction: { parts: [{ text: prompts[provider] }] },
+          systemInstruction: { parts: [{ text: `${prompts[provider]}\n\n${modeInstruction}` }] },
           contents,
           generationConfig: { maxOutputTokens: 1200 }
         }),
@@ -115,5 +117,26 @@ app.post("/api/chat", async (req, res) => {
     console.error("CRAude chat error:", err?.message || err);
     return res.json({ reply: "Mensagem automática do CRAude: não foi possível conectar à IA agora. Tente novamente em alguns instantes. Esta mensagem não foi gerada pelo chat selecionado.", fallback: true });
   }
+});
+app.post("/api/image", async (req, res) => {
+  try {
+    const provider = ["openai", "gemini"].includes(req.body.provider) ? req.body.provider : "gemini";
+    const apiKey = geminiKeys[provider];
+    const prompt = typeof req.body.prompt === "string" ? req.body.prompt.trim().slice(0, 2000) : "";
+    if (!apiKey) return res.status(503).json({ error: "Configure GEMINI_API_KEY no Render." });
+    if (!prompt) return res.status(400).json({ error: "Descreva a imagem que deseja criar." });
+    const model = process.env.GEMINI_IMAGE_MODEL || "gemini-2.5-flash-image";
+    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      method: "POST", headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
+      body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: `Crie uma imagem original com esta descrição: ${prompt}` }] }], generationConfig: { responseModalities: ["TEXT", "IMAGE"] } }),
+      signal: AbortSignal.timeout(60000)
+    });
+    const data = await response.json();
+    if (!response.ok) { console.error("Gemini image error:", { status: response.status, message: data.error?.message }); return res.status(response.status).json({ error: "O gerador de imagens não respondeu. Confira a disponibilidade do modelo e os limites da chave Gemini." }); }
+    const parts = (data.candidates || []).flatMap(c => c.content?.parts || []);
+    const imagePart = parts.find(p => p.inlineData?.data && p.inlineData?.mimeType?.startsWith("image/"));
+    if (!imagePart) return res.status(502).json({ error: "O modelo não retornou uma imagem desta vez. Tente outra descrição." });
+    return res.json({ image: `data:${imagePart.inlineData.mimeType};base64,${imagePart.inlineData.data}` });
+  } catch (err) { console.error("CRAude image error:", err?.message || err); return res.status(504).json({ error: "A criação da imagem demorou demais. Tente novamente." }); }
 });
 app.listen(PORT, () => console.log(`CRAude online em http://localhost:${PORT}`));
