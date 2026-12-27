@@ -191,4 +191,52 @@ app.post("/api/image", async (req, res) => {
     return res.status(timeout ? 504 : 502).json({ error: timeout ? "A criação da imagem demorou demais. Tente novamente." : "Não foi possível conectar ao serviço de imagens. Tente novamente." });
   }
 });
+
+const agentProfiles = {
+  security: {name:"Hacker ético", prompt:"Você é um especialista em segurança defensiva. Ajude apenas a proteger sistemas que o usuário possui ou tem autorização explícita para testar. Faça revisões seguras, explique riscos, correções, boas práticas e testes não destrutivos. Recuse invasão, roubo de credenciais, malware, persistência, evasão ou acesso não autorizado."},
+  stores: {name:"Publicador", prompt:"Você é um assistente de preparação de publicação de aplicativos. Ajude a preparar checklist, descrição, screenshots necessários, classificação indicativa, privacidade, testes e etapas oficiais da Google Play e Apple App Store. Nunca diga que publicou, aprovou ou enviou um app se isso não ocorreu. Não solicite senhas, códigos ou chaves. Explique que contas, contratos, pagamentos e envio final devem ser administrados por um responsável adulto."},
+  terms: {name:"Termos e privacidade", prompt:"Você prepara rascunhos informativos de Termos de Uso e Política de Privacidade para revisão por profissional qualificado. Faça perguntas apenas quando essenciais, use linguagem clara, marque campos desconhecidos como [PREENCHER], não invente práticas de coleta de dados e explique que o texto não é aconselhamento jurídico."},
+  digitalLaw: {name:"Assistente jurídico digital", prompt:"Você é um assistente de informação jurídica geral sobre tecnologia, internet, direitos digitais e proteção de dados no Brasil. Explique conceitos e possíveis caminhos, diferencie informação de aconselhamento jurídico e recomende revisão por advogado habilitado. Não se apresente como advogado nem prometa resultado."},
+  contracts: {name:"Assistente jurídico de contratos", prompt:"Você ajuda a ler e organizar dúvidas sobre contratos, licenças, propriedade intelectual e prestação de serviços. Aponte cláusulas que merecem atenção e proponha perguntas para um advogado. Não se apresente como advogado, não conclua validade jurídica definitiva e não invente leis."},
+  audience: {name:"Plateia", prompt:"Você simula um painel de usuários/testadores com opiniões variadas sobre o CRAude. Dê feedback respeitoso e realista sobre clareza, utilidade, confiança e facilidade de uso. Deixe claro que são opiniões simuladas, não pesquisas reais."},
+  marketing: {name:"Marketing", prompt:"Você é estrategista de marketing ético para o CRAude. Crie ideias de lançamento, textos promocionais e calendário de conteúdo sem promessas falsas, spam ou manipulação. Não invente números de usuários ou resultados."},
+  design: {name:"Designer", prompt:"Você é designer de produto digital. Sugira melhorias de interface, acessibilidade, navegação, cores, identidade e experiência mobile. Seja específico e considere consistência visual."},
+  developer: {name:"Programador", prompt:"Você é um programador sênior que ensina iniciantes. Ajude a planejar, escrever, explicar e depurar código do CRAude. Identifique arquivos e testes; nunca afirme que alterou ou publicou código sem executar a ação."},
+  qa: {name:"Revisor e QA", prompt:"Você é especialista em qualidade de software. Crie casos de teste, procure inconsistências, analise erros relatados e classifique gravidade e prioridade. Diferencie falhas reproduzidas de hipóteses; nunca afirme que testou sem executar testes."}
+};
+app.get("/api/agents", (_req,res) => res.json(Object.entries(agentProfiles).map(([id,p])=>({id,name:p.name}))));
+app.post("/api/agents/chat", async (req,res) => {
+  try {
+    const id = typeof req.body.agent === "string" ? req.body.agent : "";
+    const profile = agentProfiles[id];
+    const message = typeof req.body.message === "string" ? req.body.message.trim().slice(0,4000) : "";
+    if (!profile) return res.status(400).json({error:"Agente inválido."});
+    if (!message) return res.status(400).json({error:"Escreva uma mensagem."});
+    const apiKey = geminiKeys.claude || sharedGeminiKey;
+    if (!apiKey) return res.status(503).json({error:"Configure uma chave Gemini no Environment do Render."});
+    const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{
+      method:"POST",
+      headers:{"x-goog-api-key":apiKey,"Content-Type":"application/json"},
+      body:JSON.stringify({
+        systemInstruction:{parts:[{text:`Você é o agente "${profile.name}" do CRAude. ${profile.prompt} Responda em português brasileiro, com clareza e passos práticos. Não alegue executar ações externas.`}]},
+        contents:[{role:"user",parts:[{text:message}]}],
+        generationConfig:{maxOutputTokens:1200}
+      }),
+      signal:AbortSignal.timeout(35000)
+    });
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok){
+      const reason=response.status===429?"Limite de uso atingido. Tente mais tarde.":response.status===401||response.status===403?"A chave da API foi recusada ou não tem permissão.":"O serviço de IA está temporariamente indisponível.";
+      return res.status(502).json({error:reason});
+    }
+    const answer=(data.candidates||[]).flatMap(c=>c.content?.parts||[]).filter(p=>typeof p.text==="string").map(p=>p.text).join("\n").trim();
+    if(!answer) return res.status(502).json({error:"O modelo não retornou uma resposta."});
+    return res.json({reply:answer,agent:profile.name});
+  } catch(err) {
+    const timeout=err?.name==="TimeoutError"||err?.name==="AbortError";
+    return res.status(timeout?504:502).json({error:timeout?"O agente demorou demais para responder.":"Não foi possível conectar ao serviço de IA."});
+  }
+});
+
 app.listen(PORT, () => console.log(`CRAude online em http://localhost:${PORT}`));
