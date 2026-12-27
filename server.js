@@ -126,54 +126,53 @@ app.post("/api/image", async (req, res) => {
     const provider = ["openai", "grok", "claude", "gemini"].includes(req.body.provider) ? req.body.provider : "gemini";
     const apiKey = geminiKeys[provider];
     const prompt = typeof req.body.prompt === "string" ? req.body.prompt.trim().slice(0, 2000) : "";
-    if (!apiKey) return res.status(503).json({ error: "Configure GEMINI_API_KEY no Environment do Render." });
+    if (!apiKey) return res.status(503).json({ error: "Configure uma chave Gemini no Environment do Render." });
     if (!prompt) return res.status(400).json({ error: "Descreva a imagem que deseja criar." });
 
-    // A geração nativa de imagens usa a Interactions API (Nano Banana 3).
-    const model = process.env.GEMINI_IMAGE_MODEL || "gemini-nano-banana-3";
-    const response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
-      method: "POST",
-      headers: {
-        "x-goog-api-key": apiKey,
-        "Content-Type": "application/json",
-        "Api-Revision": "2026-05-20"
-      },
-      body: JSON.stringify({
-        model,
-        input: prompt,
-        response_format: {
-          type: "image",
-          mime_type: "image/png",
-          aspect_ratio: "1:1",
-          image_size: "1K"
-        }
-      }),
-      signal: AbortSignal.timeout(180000)
-    });
+    // Usa GenerateContent com chave de API Gemini; a rota Interactions não é adequada para esta autenticação.
+    const configuredModel = process.env.GEMINI_IMAGE_MODEL || "gemini-2.5-flash-image";
+    const modelsToTry = [...new Set([configuredModel, "gemini-3.1-flash-image"])];
+    let response;
+    let data;
+    for (const model of modelsToTry) {
+      response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+        method: "POST",
+        headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: `Crie uma imagem original com base nesta descrição: ${prompt}` }] }],
+          generationConfig: {
+            responseModalities: ["IMAGE"],
+            imageConfig: { aspectRatio: "1:1" }
+          }
+        }),
+        signal: AbortSignal.timeout(180000)
+      });
+      data = await response.json().catch(() => ({}));
+      if (response.ok || ![404, 429, 500, 502, 503].includes(response.status) || model === modelsToTry[modelsToTry.length - 1]) break;
+      console.warn(`Gemini image model ${model} returned ${response.status}; trying fallback model.`);
+    }
 
-    const data = await response.json().catch(() => ({}));
     if (!response.ok) {
       const status = response.status;
-      const detail = data.error?.message || data.message || "";
+      const detail = data.error?.message || "";
       console.error("Gemini image error:", { status, message: detail });
-      const message = status === 404 ? "O modelo de imagem não está disponível para esta chave. Confira o acesso ao Nano Banana no Google AI Studio." :
-        status === 429 ? "O limite de geração de imagens foi atingido. Aguarde antes de tentar novamente." :
+      const message = status === 404 ? "O modelo de imagem não está disponível para esta chave. Confira o acesso ao modelo no Google AI Studio." :
+        status === 429 ? "O limite de geração de imagens foi atingido. Aguarde e tente novamente." :
         status === 401 || status === 403 ? "A chave Gemini foi recusada ou não tem permissão para gerar imagens." :
         detail ? `A API de imagens recusou o pedido: ${detail.slice(0, 300)}` :
         "O serviço de geração de imagens está temporariamente indisponível.";
       return res.status(status).json({ error: message });
     }
 
-    const interaction = data.interaction || data;
-    const image = interaction.output_image || interaction.outputImage ||
-      (interaction.output || []).find(step => step.type === "image" && step.data);
-    if (!image?.data) {
-      console.error("Gemini image response contained no output_image:", Object.keys(interaction || {}));
-      return res.status(502).json({ error: interaction.status === "failed" ? "A geração de imagem falhou. Tente outra descrição." : "O modelo respondeu, mas não enviou uma imagem. Tente novamente." });
+    const parts = (data.candidates || []).flatMap(candidate => candidate.content?.parts || []);
+    const imagePart = parts.find(part => part.inlineData?.data || part.inline_data?.data);
+    const imageData = imagePart?.inlineData?.data || imagePart?.inline_data?.data;
+    const mimeType = imagePart?.inlineData?.mimeType || imagePart?.inline_data?.mime_type || "image/png";
+    if (!imageData || !mimeType.startsWith("image/")) {
+      console.error("Gemini image response contained no inline image:", JSON.stringify(data).slice(0, 1200));
+      return res.status(502).json({ error: "O modelo respondeu, mas não enviou uma imagem. Verifique se esse modelo está liberado para sua chave." });
     }
-    const mimeType = image.mime_type || image.mimeType || "image/png";
-    if (!mimeType.startsWith("image/")) return res.status(502).json({ error: "A API retornou um formato de imagem inválido." });
-    return res.json({ image: `data:${mimeType};base64,${image.data}` });
+    return res.json({ image: `data:${mimeType};base64,${imageData}` });
   } catch (err) {
     console.error("CRAude image error:", err?.message || err);
     const timeout = err?.name === "TimeoutError" || err?.name === "AbortError";
