@@ -1,0 +1,26 @@
+{
+  "id": "/",
+  "name": "CRAude – Assistentes de IA",
+  "short_name": "CRAude",
+  "description": "Converse, aprenda, crie e organize projetos com os assistentes do CRAude.",
+  "lang": "pt-BR",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#080d19",
+  "theme_color": "#f97316",
+  "categories": [
+    "education",
+    "productivity",
+    "utilities"
+  ],
+  "icons": [
+    {
+      "src": "/icons/craude.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
