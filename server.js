@@ -4,6 +4,18 @@ import dotenv from "dotenv";
 dotenv.config();
 const app = express();
 app.use(express.json({ limit: "1mb" }));
+const appOrigins = new Set(["capacitor://localhost", "https://localhost", "http://localhost"]);
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  if (origin && appOrigins.has(origin)) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Vary", "Origin");
+    res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  }
+  if (req.method === "OPTIONS") return res.sendStatus(204);
+  next();
+});
 app.use((req, res, next) => { if (req.path === "/" || req.path.endsWith(".html")) res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate"); next(); });
 app.use(express.static("public", { etag: false, lastModified: false, maxAge: 0 }));
 
