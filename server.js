@@ -244,7 +244,7 @@ app.post("/api/agents/chat", async (req,res) => {
       const reason=response.status===429?"Limite de uso atingido. Tente mais tarde.":response.status===401||response.status===403?"A chave da API foi recusada ou não tem permissão.":"O serviço de IA está temporariamente indisponível.";
       return res.status(502).json({error:reason});
     }
-    const answer=(data.candidates||[]).flatMap(c=>c.content?.parts||[]).filter(p=>typeof p.text==="string").map(p=>p.text).join("\n").trim();
+    const answer=(data.candidates||[]).flatMap(c=>c.content?.parts||[]).filter(p=>typeof p.text==="string").map(p=>p.text).join("\n").trim().replace(/\*/g,"");
     if(!answer) return res.status(502).json({error:"O modelo não retornou uma resposta."});
     return res.json({reply:answer,agent:profile.name});
   } catch(err) {
