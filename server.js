@@ -233,7 +233,7 @@ app.post("/api/agents/chat", async (req,res) => {
       method:"POST",
       headers:{"x-goog-api-key":apiKey,"Content-Type":"application/json"},
       body:JSON.stringify({
-        systemInstruction:{parts:[{text:`Você é o agente "${profile.name}" do CRAude. ${profile.prompt} Responda em português brasileiro, com clareza e passos práticos. Não alegue executar ações externas.`}]},
+        systemInstruction:{parts:[{text:`Você é o agente "${profile.name}" do CRAude. ${profile.prompt} Responda em português brasileiro, com clareza e passos práticos. Não use asteriscos (*) na resposta; use texto simples e listas com hífen. Não alegue executar ações externas.`}]},
         contents:[{role:"user",parts:[{text:message}]}],
         generationConfig:{maxOutputTokens:1200}
       }),
