@@ -212,9 +212,23 @@ app.post("/api/agents/chat", async (req,res) => {
     const message = typeof req.body.message === "string" ? req.body.message.trim().slice(0,4000) : "";
     if (!profile) return res.status(400).json({error:"Agente inválido."});
     if (!message) return res.status(400).json({error:"Escreva uma mensagem."});
-    const apiKey = geminiKeys.claude || sharedGeminiKey;
-    if (!apiKey) return res.status(503).json({error:"Configure uma chave Gemini no Environment do Render."});
-    const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+    const agentKeyNames = {
+      security:"AGENT_SECURITY_API_KEY",
+      stores:"AGENT_STORES_API_KEY",
+      terms:"AGENT_TERMS_API_KEY",
+      digitalLaw:"AGENT_LAW_API_KEY",
+      contracts:"AGENT_CONTRACTS_API_KEY",
+      audience:"AGENT_AUDIENCE_API_KEY",
+      marketing:"AGENT_MARKETING_API_KEY",
+      design:"AGENT_DESIGN_API_KEY",
+      developer:"AGENT_DEVELOPER_API_KEY",
+      qa:"AGENT_QA_API_KEY"
+    };
+    const envName = agentKeyNames[id];
+    const apiKey = process.env[envName];
+    if (!apiKey) return res.status(503).json({error:"Este agente ainda não está conectado. Um responsável precisa adicionar " + envName + " no Environment do Render."});
+    const modelName = envName.replace("_API_KEY","_MODEL");
+    const model = process.env[modelName] || process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
     const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{
       method:"POST",
       headers:{"x-goog-api-key":apiKey,"Content-Type":"application/json"},
