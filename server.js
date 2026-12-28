@@ -211,7 +211,7 @@ async function generateCloudflareImage(prompt, variant = "balanced") {
   const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
   const apiToken = process.env.CLOUDFLARE_API_TOKEN;
   if (!accountId || !apiToken) {
-    const error = new Error("CLOUDFLARE_ACCOUNT_ID e CLOUDFLARE_API_TOKEN precisam ser configurados no Environment do Render.");
+    const error = new Error("A photoGA ainda não está pronta. A configuração do serviço precisa ser verificada.");
     error.status = 503;
     throw error;
   }
@@ -220,7 +220,8 @@ async function generateCloudflareImage(prompt, variant = "balanced") {
   const defaults = { fast: 2, balanced: 4, detail: 8 };
   const rawSteps = process.env[stepKeys[variant]] || String(defaults[variant] || defaults.balanced);
   const steps = Math.max(1, Math.min(8, Number.parseInt(rawSteps, 10) || defaults.balanced));
-  const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/run/${model}`, {
+  const modelPath = model.split("/").map(part => encodeURIComponent(part)).join("/");
+  const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/run/${modelPath}`, {
     method: "POST",
     headers: { "Authorization": `Bearer ${apiToken}`, "Content-Type": "application/json" },
     body: JSON.stringify({ prompt, steps }),
@@ -231,16 +232,16 @@ async function generateCloudflareImage(prompt, variant = "balanced") {
     const detail = data.errors?.map(e => e.message).filter(Boolean).join("; ");
     console.error("Cloudflare Workers AI image error:", { status: response.status, message: detail || "request failed" });
     const error = new Error(response.status === 401 || response.status === 403
-      ? "A autorização da Cloudflare foi recusada. Verifique as permissões do token Workers AI."
+      ? "A photoGA não conseguiu acessar o serviço de imagens. Peça ao responsável para conferir a configuração."
       : response.status === 429
-        ? "O limite gratuito da Cloudflare foi atingido ou o serviço está ocupado. Tente novamente mais tarde."
-        : detail || "A Cloudflare não conseguiu gerar a imagem.");
+        ? "A photoGA está temporariamente ocupada ou atingiu o limite de uso. Tente novamente mais tarde."
+        : "A photoGA não conseguiu criar a imagem. Tente novamente mais tarde.");
     error.status = response.status === 401 || response.status === 403 ? 403 : response.status === 429 ? 429 : 502;
     throw error;
   }
   const imageData = data.result?.image;
   if (!imageData) {
-    const error = new Error("A Cloudflare respondeu, mas não retornou os dados da imagem.");
+    const error = new Error("A photoGA não recebeu uma imagem válida. Tente novamente.");
     error.status = 502;
     throw error;
   }
