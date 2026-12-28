@@ -26,7 +26,7 @@ let creditSchemaPromise;
 async function ensureCreditSchema() {
  if (!creditPool) throw new Error("DATABASE_URL não configurada");
  if (!creditSchemaPromise) {
-  const sql = "CREATE TABLE IF NOT EXISTS craude_credit_accounts (session_hash TEXT PRIMARY KEY, account_type TEXT NOT NULL DEFAULT 'guest', provider_subject TEXT, balance INTEGER NOT NULL DEFAULT 40 CHECK (balance >= 0), daily_grant_date DATE, created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(), UNIQUE(account_type, provider_subject)); CREATE TABLE IF NOT EXISTS craude_credit_ledger (id BIGSERIAL PRIMARY KEY, session_hash TEXT NOT NULL REFERENCES craude_credit_accounts(session_hash), delta INTEGER NOT NULL, reason TEXT NOT NULL, request_id TEXT NOT NULL UNIQUE, created_at TIMESTAMPTZ DEFAULT NOW());";
+  const sql = "CREATE TABLE IF NOT EXISTS craude_credit_accounts (session_hash TEXT PRIMARY KEY, account_type TEXT NOT NULL DEFAULT 'guest', provider_subject TEXT, balance INTEGER NOT NULL DEFAULT 40 CHECK (balance >= 0), daily_grant_date DATE, created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(), UNIQUE(account_type, provider_subject)); CREATE TABLE IF NOT EXISTS craude_credit_ledger (id BIGSERIAL PRIMARY KEY, session_hash TEXT NOT NULL REFERENCES craude_credit_accounts(session_hash), delta INTEGER NOT NULL, reason TEXT NOT NULL, request_id TEXT NOT NULL UNIQUE, created_at TIMESTAMPTZ DEFAULT NOW()); CREATE TABLE IF NOT EXISTS craude_user_progress (session_hash TEXT PRIMARY KEY REFERENCES craude_credit_accounts(session_hash) ON DELETE CASCADE, progress JSONB NOT NULL DEFAULT '{}'::jsonb, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW());";
   creditSchemaPromise = creditPool.query(sql).catch(e => { creditSchemaPromise = null; throw e; });
  }
  return creditSchemaPromise;
@@ -54,6 +54,42 @@ async function reserveImageCredit(req) {
 }
 async function refundImageCredit(req) { if (!req.creditReady) return; const c=await creditPool.connect(); try { await c.query("BEGIN"); await c.query("UPDATE craude_credit_accounts SET balance=balance+10,updated_at=NOW() WHERE session_hash=$1",[req.creditSessionHash]); await c.query("INSERT INTO craude_credit_ledger(session_hash,delta,reason,request_id) VALUES($1,10,'image_failed_refund',$2)",[req.creditSessionHash,crypto.randomUUID()]); await c.query("COMMIT"); } catch(e) { await c.query("ROLLBACK").catch(()=>{}); console.error("Credit refund:",e.message); } finally { c.release(); } }
 app.get("/api/credits", async (req,res) => { try { const a=await creditBalance(req); return res.json({balance:a.balance,accountType:a.account_type,imageCost:10,dailyGuestAllowance:40,loginAvailable:false}); } catch { return res.status(503).json({error:"Não foi possível consultar seus créditos."}); } });
+
+// Progresso persistente da sessão: os dados ficam no servidor e são isolados pelo cookie HttpOnly.
+app.get("/api/progress", async (req,res) => {
+  try {
+    if (!req.creditReady) return res.status(503).json({error:"Armazenamento indisponível."});
+    const r = await creditPool.query("SELECT progress,updated_at FROM craude_user_progress WHERE session_hash=$1", [req.creditSessionHash]);
+    return res.json({progress:r.rows[0]?.progress || {}, updatedAt:r.rows[0]?.updated_at || null});
+  } catch (e) {
+    console.error("Progress read:", e.message);
+    return res.status(503).json({error:"Não foi possível carregar seu progresso."});
+  }
+});
+app.put("/api/progress", async (req,res) => {
+  try {
+    if (!req.creditReady) return res.status(503).json({error:"Armazenamento indisponível."});
+    const incoming = req.body?.progress;
+    if (!incoming || typeof incoming !== "object" || Array.isArray(incoming)) return res.status(400).json({error:"Formato de progresso inválido."});
+    const allowed = ["openai","grok","claude","gemini"];
+    const safe = {};
+    for (const key of allowed) {
+      const list = Array.isArray(incoming[key]) ? incoming[key].slice(-80) : [];
+      safe[key] = list.filter(m => m && ["user","assistant"].includes(m.role) && typeof m.content === "string")
+        .map(m => ({role:m.role,content:m.content.slice(0,5000)}));
+    }
+    const serialized = JSON.stringify(safe);
+    if (Buffer.byteLength(serialized, "utf8") > 250000) return res.status(413).json({error:"O progresso enviado é muito grande."});
+    await creditPool.query(
+      "INSERT INTO craude_user_progress(session_hash,progress,updated_at) VALUES($1,$2::jsonb,NOW()) ON CONFLICT(session_hash) DO UPDATE SET progress=EXCLUDED.progress,updated_at=NOW()",
+      [req.creditSessionHash, serialized]
+    );
+    return res.json({saved:true,updatedAt:new Date().toISOString()});
+  } catch (e) {
+    console.error("Progress save:", e.message);
+    return res.status(503).json({error:"Não foi possível salvar seu progresso."});
+  }
+});
 
 const PORT = process.env.PORT || 3000;
 const sharedGeminiKey = process.env.GEMINI_API_KEY;
