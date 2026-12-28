@@ -170,69 +170,61 @@ app.post("/api/chat", async (req, res) => {
     return res.status(502).json({ error: "Não foi possível conectar à IA agora. Tente novamente em alguns instantes.", retryable: true });
   }
 });
+
+async function generateOpenAIImage(prompt) {
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey) {
+    const error = new Error("OPENAI_API_KEY não configurada no Environment do Render.");
+    error.status = 503;
+    throw error;
+  }
+  const model = process.env.OPENAI_IMAGE_MODEL || "gpt-image-2.5-flare";
+  const response = await fetch("https://api.openai.com/v1/images/generations", {
+    method: "POST",
+    headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ model, prompt, size: "1024x1024", quality: "medium", n: 1, output_format: "png" }),
+    signal: AbortSignal.timeout(180000)
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    console.error("OpenAI image API error:", { status: response.status, message: data.error?.message });
+    const error = new Error(response.status === 429
+      ? "Limite ou saldo da API OpenAI indisponível. Um responsável deve verificar o uso e o faturamento da API."
+      : response.status === 401 || response.status === 403
+        ? "A chave OpenAI foi recusada ou não tem permissão para gerar imagens."
+        : data.error?.message || "A API OpenAI de imagens está temporariamente indisponível.");
+    error.status = response.status === 429 ? 429 : response.status === 401 || response.status === 403 ? 403 : 502;
+    throw error;
+  }
+  const imageData = data.data?.[0]?.b64_json;
+  if (!imageData) {
+    const error = new Error("A API OpenAI respondeu, mas não retornou os dados da imagem.");
+    error.status = 502;
+    throw error;
+  }
+  return `data:image/png;base64,${imageData}`;
+}
+
 app.post("/api/image", async (req, res) => {
   let imageCreditReserved = false;
   try {
-    const provider = ["openai", "grok", "claude", "gemini"].includes(req.body.provider) ? req.body.provider : "gemini";
-    const apiKey = geminiKeys[provider];
+    const provider = ["openai", "grok", "claude", "gemini"].includes(req.body.provider) ? req.body.provider : "openai";
     const prompt = typeof req.body.prompt === "string" ? req.body.prompt.trim().slice(0, 2000) : "";
-    if (!apiKey) return res.status(503).json({ error: "Configure uma chave Gemini no Environment do Render." });
     if (!prompt) return res.status(400).json({ error: "Descreva a imagem que deseja criar." });
     const creditReservation = await reserveImageCredit(req);
     if (!creditReservation.ok) return res.status(creditReservation.status).json({ error: creditReservation.error, balance: creditReservation.balance });
     imageCreditReserved = true;
-
-    // Usa GenerateContent com chave de API Gemini; a rota Interactions não é adequada para esta autenticação.
-    const configuredModel = process.env.GEMINI_IMAGE_MODEL || "gemini-nano-banana-2.1";
-    const modelsToTry = [...new Set([configuredModel, "gemini-3.1-flash-image", "gemini-2.5-flash-image"])];
-    let response;
-    let data;
-    for (const model of modelsToTry) {
-      response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-        method: "POST",
-        headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ role: "user", parts: [{ text: `Crie uma imagem original com base nesta descrição: ${prompt}` }] }],
-          generationConfig: {
-            responseModalities: ["IMAGE"],
-            imageConfig: { aspectRatio: "1:1" }
-          }
-        }),
-        signal: AbortSignal.timeout(180000)
-      });
-      data = await response.json().catch(() => ({}));
-      if (response.ok || ![404, 429, 500, 502, 503].includes(response.status) || model === modelsToTry[modelsToTry.length - 1]) break;
-      console.warn(`Gemini image model ${model} returned ${response.status}; trying fallback model.`);
-    }
-
-    if (!response.ok) {
-      const status = response.status;
-      const detail = data.error?.message || "";
-      console.error("Gemini image error:", { status, message: detail });
-      const message = status === 404 ? "O modelo de imagem não está disponível para esta chave. Confira o acesso ao modelo no Google AI Studio." :
-        status === 429 ? "O limite de geração de imagens foi atingido. Aguarde e tente novamente." :
-        status === 401 || status === 403 ? "A chave Gemini foi recusada ou não tem permissão para gerar imagens." :
-        detail ? `A API de imagens recusou o pedido: ${detail.slice(0, 300)}` :
-        "O serviço de geração de imagens está temporariamente indisponível.";
-      if (imageCreditReserved) { await refundImageCredit(req); imageCreditReserved = false; }
-      return res.status(status).json({ error: message });
-    }
-
-    const parts = (data.candidates || []).flatMap(candidate => candidate.content?.parts || []);
-    const imagePart = parts.find(part => part.inlineData?.data || part.inline_data?.data);
-    const imageData = imagePart?.inlineData?.data || imagePart?.inline_data?.data;
-    const mimeType = imagePart?.inlineData?.mimeType || imagePart?.inline_data?.mime_type || "image/png";
-    if (!imageData || !mimeType.startsWith("image/")) {
-      console.error("Gemini image response contained no inline image:", JSON.stringify(data).slice(0, 1200));
-      if (imageCreditReserved) { await refundImageCredit(req); imageCreditReserved = false; }
-      return res.status(502).json({ error: "O modelo respondeu, mas não enviou uma imagem. Verifique se esse modelo está liberado para sua chave." });
-    }
-    const balance = await creditBalance(req); imageCreditReserved = false; return res.json({ image: `data:${mimeType};base64,${imageData}`, credits: balance.balance, charged: 10 });
+    const image = await generateOpenAIImage(prompt);
+    const balance = await creditBalance(req);
+    imageCreditReserved = false;
+    return res.json({ image, provider: "openai", credits: balance.balance, charged: 10 });
   } catch (err) {
     if (imageCreditReserved) await refundImageCredit(req);
-    console.error("CRAude image error:", err?.message || err);
+    console.error("CRAude OpenAI image error:", err?.message || err);
     const timeout = err?.name === "TimeoutError" || err?.name === "AbortError";
-    return res.status(timeout ? 504 : 502).json({ error: timeout ? "A criação da imagem demorou demais. Tente novamente." : "Não foi possível conectar ao serviço de imagens. Tente novamente." });
+    return res.status(timeout ? 504 : (err.status || 502)).json({
+      error: timeout ? "A criação da imagem demorou demais. Tente novamente." : (err.message || "Não foi possível conectar ao serviço de imagens.")
+    });
   }
 });
 
@@ -309,50 +301,17 @@ app.post("/api/agents/image", async (req,res) => {
     if (!profile) return res.status(400).json({error:"Agente inválido."});
     if (!prompt) return res.status(400).json({error:"Descreva a imagem que deseja criar."});
     const creditReservation = await reserveImageCredit(req);
-    if (!creditReservation.ok) return res.status(creditReservation.status).json({ error: creditReservation.error, balance: creditReservation.balance });
+    if (!creditReservation.ok) return res.status(creditReservation.status).json({error:creditReservation.error,balance:creditReservation.balance});
     imageCreditReserved = true;
-    const agentKeyNames = {
-      security:"AGENT_SECURITY_API_KEY", stores:"AGENT_STORES_API_KEY",
-      terms:"AGENT_TERMS_API_KEY", digitalLaw:"AGENT_LAW_API_KEY",
-      contracts:"AGENT_CONTRACTS_API_KEY", audience:"AGENT_AUDIENCE_API_KEY",
-      marketing:"AGENT_MARKETING_API_KEY", design:"AGENT_DESIGN_API_KEY",
-      developer:"AGENT_DEVELOPER_API_KEY", qa:"AGENT_QA_API_KEY"
-    };
-    const apiKey = process.env[agentKeyNames[id]] || sharedGeminiKey;
-    if (!apiKey) { await refundImageCredit(req); imageCreditReserved = false; return res.status(503).json({error:"Geração de imagem não configurada. Um responsável precisa configurar GEMINI_API_KEY ou a chave deste agente no Render."}); }
-    const configuredModel = process.env.GEMINI_IMAGE_MODEL || "gemini-nano-banana-2.1";
-    const modelsToTry = [...new Set([configuredModel,"gemini-3.1-flash-image","gemini-2.5-flash-image"])];
-    let response, data;
-    for (const model of modelsToTry) {
-      response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-        method:"POST",
-        headers:{"x-goog-api-key":apiKey,"Content-Type":"application/json"},
-        body:JSON.stringify({
-          contents:[{role:"user",parts:[{text:`Crie uma imagem original para o agente ${profile.name}, seguindo esta descrição: ${prompt}`}]}],
-          generationConfig:{responseModalities:["IMAGE"],imageConfig:{aspectRatio:"1:1"}}
-        }),
-        signal:AbortSignal.timeout(180000)
-      });
-      data=await response.json().catch(()=>({}));
-      if(response.ok || ![404,429,500,502,503].includes(response.status) || model===modelsToTry[modelsToTry.length-1]) break;
-    }
-    if(!response.ok){
-      const status=response.status;
-      const reason=status===404?"O modelo Nano Banana não está disponível para esta chave.":status===429?"O limite de geração de imagens foi atingido. Aguarde e tente novamente.":status===401||status===403?"A chave da API foi recusada ou não tem permissão para gerar imagens.":"O serviço de imagens está temporariamente indisponível.";
-      console.error("Agent image error:",{agent:id,status,message:data.error?.message});
-      await refundImageCredit(req); imageCreditReserved = false;
-      return res.status(502).json({error:reason});
-    }
-    const parts=(data.candidates||[]).flatMap(c=>c.content?.parts||[]);
-    const imagePart=parts.find(p=>p.inlineData?.data||p.inline_data?.data);
-    const imageData=imagePart?.inlineData?.data||imagePart?.inline_data?.data;
-    const mimeType=imagePart?.inlineData?.mimeType||imagePart?.inline_data?.mime_type||"image/png";
-    if(!imageData||!mimeType.startsWith("image/")) { if (imageCreditReserved) { await refundImageCredit(req); imageCreditReserved = false; } return res.status(502).json({error:"O modelo respondeu, mas não enviou uma imagem. Tente outra descrição."}); }
-    const balance = await creditBalance(req); imageCreditReserved = false; return res.json({image:`data:${mimeType};base64,${imageData}`,agent:profile.name,credits:balance.balance,charged:10});
+    const image = await generateOpenAIImage(`Crie uma imagem original para o agente ${profile.name}, seguindo esta descrição: ${prompt}`);
+    const balance = await creditBalance(req);
+    imageCreditReserved = false;
+    return res.json({image,agent:profile.name,provider:"openai",credits:balance.balance,charged:10});
   } catch(err) {
     if (imageCreditReserved) await refundImageCredit(req);
+    console.error("CRAude agent OpenAI image error:",err?.message || err);
     const timeout=err?.name==="TimeoutError"||err?.name==="AbortError";
-    return res.status(timeout?504:502).json({error:timeout?"A criação da imagem demorou demais. Tente novamente.":"Não foi possível conectar ao serviço de imagens."});
+    return res.status(timeout?504:(err.status||502)).json({error:timeout?"A criação da imagem demorou demais. Tente novamente.":(err.message||"Não foi possível conectar ao serviço de imagens.")});
   }
 });
 
