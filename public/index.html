@@ -231,7 +231,35 @@ const API_BASE='https://craude.onrender.com';
 const form=document.querySelector('#form'),input=document.querySelector('#input'),send=document.querySelector('#send'),messages=document.querySelector('#messages'),notice=document.querySelector('#notice'),provider=document.querySelector('#provider'),providerHint=document.querySelector('#providerHint');
 function bubble(text,role,label){const d=document.createElement('div');d.className='msg '+(role==='user'?'user':'bot');const w=document.createElement('div');w.className='who';w.textContent=label||(role==='user'?'VOCÊ':provider.options[provider.selectedIndex].text.toUpperCase());const cleanText=role==='user'?String(text):String(text).replace(/\*/g,'');d.append(w,document.createTextNode(cleanText));messages.append(d);messages.scrollTop=messages.scrollHeight}
 const providerHints={openai:'Ajuda geral, Roblox e programação.',grok:'Ideias criativas, humor e brainstorming.',gemini:'Explicações, raciocínio e ideias variadas.',claude:'Assistente principal, tutoriais e organização de projetos.'};
-const chatHistories={openai:[],grok:[],gemini:[],claude:[]};const chatMessages={openai:null,grok:null,gemini:null,claude:messages.innerHTML};provider.value='claude';document.querySelectorAll('[data-provider]').forEach(b=>b.classList.toggle('active',b.dataset.provider==='claude'));let activeProvider='claude';let history=chatHistories[activeProvider];
+const chatHistories={openai:[],grok:[],gemini:[],claude:[]};
+let progressSaveTimer=null;
+async function saveProgress(){
+ try{
+  const r=await fetch(`${API_BASE}/api/progress`,{method:'PUT',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({progress:chatHistories})});
+  if(!r.ok)throw new Error('save failed');
+  const label=document.getElementById('accountSetupNote');
+  if(label)label.textContent='Seu progresso está salvo nesta sessão. Entre novamente neste navegador para continuar.';
+ }catch{const label=document.getElementById('accountSetupNote');if(label)label.textContent='Não foi possível salvar o progresso agora. Verifique a conexão.';}
+}
+function scheduleProgressSave(){
+ clearTimeout(progressSaveTimer);
+ progressSaveTimer=setTimeout(saveProgress,700);
+}
+async function restoreProgress(){
+ try{
+  const r=await fetch(`${API_BASE}/api/progress`,{credentials:'same-origin'});
+  if(!r.ok)return;
+  const d=await r.json();
+  for(const key of ['openai','grok','gemini','claude'])chatHistories[key]=Array.isArray(d.progress?.[key])?d.progress[key]:[];
+  if(chatHistories[activeProvider]?.length){
+   history=chatHistories[activeProvider];
+   messages.replaceChildren();
+   for(const item of history)bubble(item.content,item.role,item.role==='user'?'VOCÊ':provider.options[provider.selectedIndex].text.toUpperCase());
+   chatMessages[activeProvider]=messages.innerHTML;
+  }
+ }catch{}
+}
+const chatMessages={openai:null,grok:null,gemini:null,claude:messages.innerHTML};provider.value='claude';document.querySelectorAll('[data-provider]').forEach(b=>b.classList.toggle('active',b.dataset.provider==='claude'));let activeProvider='claude';let history=chatHistories[activeProvider];
 const assistantWallpapers={openai:'radial-gradient(ellipse at 12% 5%,rgba(37,99,235,.82),transparent 58%),linear-gradient(135deg,#06152d,#123d72)',grok:'radial-gradient(ellipse at 50% 8%,rgba(120,120,120,.16),transparent 55%),linear-gradient(135deg,#050505,#111111)',gemini:'radial-gradient(ellipse at 15% 8%,rgba(34,197,94,.72),transparent 58%),linear-gradient(135deg,#041b12,#126044)',claude:'radial-gradient(ellipse at 15% 5%,rgba(249,115,22,.72),transparent 58%),radial-gradient(ellipse at 90% 85%,rgba(251,146,60,.25),transparent 48%),linear-gradient(135deg,#080d19,#4a210d)'};function applyAssistantWallpaper(){const bg=assistantWallpapers[provider.value]||assistantWallpapers.claude;document.documentElement.style.setProperty('--assistant-wallpaper',bg);document.documentElement.style.background=bg;document.body.style.setProperty('background',bg,'important');document.body.style.setProperty('background-image',bg,'important');document.body.style.backgroundAttachment='fixed';document.body.dataset.assistant=provider.value;}function updateChatIdentity(){applyAssistantWallpaper();const name=provider.options[provider.selectedIndex].text;document.getElementById('chatTitle').textContent='Conversa atual: '+name;const identity=document.getElementById('assistantIdentity');identity.className='assistant-identity '+provider.value;const details={openai:['OpenIO','Programação e ajuda geral'],grok:['Groc','Criatividade • ideias e brainstorming'],gemini:['Gemino','Explicações • brilho inteligente'],claude:['CRAude','Assistente principal • projetos e tutoriais']};identity.querySelector('b').textContent=details[provider.value][0];identity.querySelector('small').textContent=details[provider.value][1];providerHint.textContent='Você está no chat '+name+'. Este chat tem seu próprio histórico, separado dos outros.';}
 updateChatIdentity();
 provider.addEventListener('change',()=>{chatMessages[activeProvider]=messages.innerHTML;activeProvider=provider.value;document.querySelectorAll('[data-provider]').forEach(b=>b.classList.toggle('active',b.dataset.provider===activeProvider));history=chatHistories[activeProvider];messages.innerHTML=chatMessages[activeProvider]||'';if(!messages.innerHTML){bubble('Olá! Eu sou '+provider.options[provider.selectedIndex].text+'. Qual é a missão?','assistant',provider.options[provider.selectedIndex].text.toUpperCase());chatMessages[activeProvider]=messages.innerHTML;}updateChatIdentity();notice.textContent='Chat selecionado: '+provider.options[provider.selectedIndex].text+'.';messages.scrollTop=messages.scrollHeight;});
@@ -239,18 +267,19 @@ async function refreshApiStatus(){try{const r=await fetch(`${API_BASE}/api/statu
 refreshApiStatus();
 async function refreshCredits(){try{const r=await fetch(`${API_BASE}/api/credits`,{credentials:'same-origin'});const d=await r.json();if(!r.ok)throw Error();document.getElementById('creditBalance').textContent=String(d.balance);document.getElementById('accountLabel').textContent='Visitante';document.getElementById('accountSetupNote').textContent='Sessão de visitante: '+d.balance+' créditos. Cada imagem gerada com sucesso custa 10 créditos. Login Google/Apple ainda não foi ativado.';}catch{document.getElementById('creditBalance').textContent='Indisponível';}}
 refreshCredits();
+restoreProgress();
 document.querySelectorAll('[data-provider]').forEach(b=>b.addEventListener('click',()=>{provider.value=b.dataset.provider;provider.dispatchEvent(new Event('change'));}));
 document.querySelector('[data-open-photoga]').addEventListener('click',()=>{document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.tab==='photoga'));document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id==='photoga'));document.getElementById('photoGAPrompt').focus();});
 async function submit(text){
  const value=(text??input.value).trim();if(!value)return;
- input.value='';bubble(value,'user');history.push({role:'user',content:value});chatHistories[provider.value]=history;
+ input.value='';bubble(value,'user');history.push({role:'user',content:value});chatHistories[provider.value]=history;scheduleProgressSave();
  send.disabled=true;send.textContent='...';const selectedProvider=provider.value,providerName=provider.options[provider.selectedIndex].text;
  try{
   notice.textContent=providerName+' está pensando…';
   const r=await fetch(`${API_BASE}/api/chat`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({provider:selectedProvider,mode:document.getElementById('chatMode').value,messages:history})});
   const data=await r.json();if(!r.ok)throw new Error(data.error||'Não foi possível falar com a IA.');
   const answer=data.reply||'Não recebi uma resposta.';bubble(answer,'assistant',providerName.toUpperCase());
-  history.push({role:'assistant',content:answer});chatHistories[selectedProvider]=history;notice.textContent='Resposta recebida de '+providerName+'.';
+  history.push({role:'assistant',content:answer});chatHistories[selectedProvider]=history;scheduleProgressSave();notice.textContent='Resposta recebida de '+providerName+'.';
  }catch(e){
   bubble('Falha no chat '+providerName+': '+(e.message||'não foi possível conectar.'),'assistant',providerName.toUpperCase()+' • AVISO');
   notice.textContent='Não foi possível concluir: '+(e.message||'falha de conexão');
