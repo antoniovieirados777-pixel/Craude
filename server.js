@@ -131,7 +131,7 @@ app.post("/api/chat", async (req, res) => {
       return res.status(504).json({ error: "O Gemini demorou demais para responder. Tente novamente em alguns instantes." });
     }
     console.error("CRAude chat error:", err?.message || err);
-    return res.json({ reply: "Mensagem automática do CRAude: não foi possível conectar à IA agora. Tente novamente em alguns instantes. Esta mensagem não foi gerada pelo chat selecionado.", fallback: true });
+    return res.status(502).json({ error: "Não foi possível conectar à IA agora. Tente novamente em alguns instantes.", retryable: true });
   }
 });
 app.post("/api/image", async (req, res) => {
