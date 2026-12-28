@@ -288,14 +288,12 @@ app.post("/api/agents/chat", async (req,res) => {
     const data=await response.json().catch(()=>({}));
     if(!response.ok){
       const reason=response.status===429?"Limite de uso atingido. Tente mais tarde.":response.status===401||response.status===403?"A chave da API foi recusada ou não tem permissão.":"O serviço de IA está temporariamente indisponível.";
-      if (imageCreditReserved) { await refundImageCredit(req); imageCreditReserved = false; }
       return res.status(502).json({error:reason});
     }
     const answer=(data.candidates||[]).flatMap(c=>c.content?.parts||[]).filter(p=>typeof p.text==="string").map(p=>p.text).join("\n").trim().replace(/\*/g,"");
     if(!answer) return res.status(502).json({error:"O modelo não retornou uma resposta."});
     return res.json({reply:answer,agent:profile.name});
   } catch(err) {
-    if (imageCreditReserved) await refundImageCredit(req);
     const timeout=err?.name==="TimeoutError"||err?.name==="AbortError";
     return res.status(timeout?504:502).json({error:timeout?"O agente demorou demais para responder.":"Não foi possível conectar ao serviço de IA."});
   }
@@ -321,7 +319,7 @@ app.post("/api/agents/image", async (req,res) => {
       developer:"AGENT_DEVELOPER_API_KEY", qa:"AGENT_QA_API_KEY"
     };
     const apiKey = process.env[agentKeyNames[id]] || sharedGeminiKey;
-    if (!apiKey) return res.status(503).json({error:"Geração de imagem não configurada. Um responsável precisa configurar GEMINI_API_KEY ou a chave deste agente no Render."});
+    if (!apiKey) { await refundImageCredit(req); imageCreditReserved = false; return res.status(503).json({error:"Geração de imagem não configurada. Um responsável precisa configurar GEMINI_API_KEY ou a chave deste agente no Render."}); }
     const configuredModel = process.env.GEMINI_IMAGE_MODEL || "gemini-nano-banana-2.1";
     const modelsToTry = [...new Set([configuredModel,"gemini-3.1-flash-image","gemini-2.5-flash-image"])];
     let response, data;
@@ -342,6 +340,7 @@ app.post("/api/agents/image", async (req,res) => {
       const status=response.status;
       const reason=status===404?"O modelo Nano Banana não está disponível para esta chave.":status===429?"O limite de geração de imagens foi atingido. Aguarde e tente novamente.":status===401||status===403?"A chave da API foi recusada ou não tem permissão para gerar imagens.":"O serviço de imagens está temporariamente indisponível.";
       console.error("Agent image error:",{agent:id,status,message:data.error?.message});
+      await refundImageCredit(req); imageCreditReserved = false;
       return res.status(502).json({error:reason});
     }
     const parts=(data.candidates||[]).flatMap(c=>c.content?.parts||[]);
@@ -351,6 +350,7 @@ app.post("/api/agents/image", async (req,res) => {
     if(!imageData||!mimeType.startsWith("image/")) { if (imageCreditReserved) { await refundImageCredit(req); imageCreditReserved = false; } return res.status(502).json({error:"O modelo respondeu, mas não enviou uma imagem. Tente outra descrição."}); }
     const balance = await creditBalance(req); imageCreditReserved = false; return res.json({image:`data:${mimeType};base64,${imageData}`,agent:profile.name,credits:balance.balance,charged:10});
   } catch(err) {
+    if (imageCreditReserved) await refundImageCredit(req);
     const timeout=err?.name==="TimeoutError"||err?.name==="AbortError";
     return res.status(timeout?504:502).json({error:timeout?"A criação da imagem demorou demais. Tente novamente.":"Não foi possível conectar ao serviço de imagens."});
   }
