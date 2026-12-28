@@ -171,38 +171,40 @@ app.post("/api/chat", async (req, res) => {
   }
 });
 
-async function generateOpenAIImage(prompt) {
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) {
-    const error = new Error("OPENAI_API_KEY não configurada no Environment do Render.");
+async function generateCloudflareImage(prompt) {
+  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
+  const apiToken = process.env.CLOUDFLARE_API_TOKEN;
+  if (!accountId || !apiToken) {
+    const error = new Error("CLOUDFLARE_ACCOUNT_ID e CLOUDFLARE_API_TOKEN precisam ser configurados no Environment do Render.");
     error.status = 503;
     throw error;
   }
-  const model = process.env.OPENAI_IMAGE_MODEL || "gpt-image-2.5-flare";
-  const response = await fetch("https://api.openai.com/v1/images/generations", {
+  const model = "@cf/black-forest-labs/flux-1-schnell";
+  const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/run/${model}`, {
     method: "POST",
-    headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ model, prompt, size: "1024x1024", quality: "medium", n: 1, output_format: "png" }),
+    headers: { "Authorization": `Bearer ${apiToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ prompt, steps: 4 }),
     signal: AbortSignal.timeout(180000)
   });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    console.error("OpenAI image API error:", { status: response.status, message: data.error?.message });
-    const error = new Error(response.status === 429
-      ? "Limite ou saldo da API OpenAI indisponível. Um responsável deve verificar o uso e o faturamento da API."
-      : response.status === 401 || response.status === 403
-        ? "A chave OpenAI foi recusada ou não tem permissão para gerar imagens."
-        : data.error?.message || "A API OpenAI de imagens está temporariamente indisponível.");
-    error.status = response.status === 429 ? 429 : response.status === 401 || response.status === 403 ? 403 : 502;
+  if (!response.ok || data.success === false) {
+    const detail = data.errors?.map(e => e.message).filter(Boolean).join("; ");
+    console.error("Cloudflare Workers AI image error:", { status: response.status, message: detail || "request failed" });
+    const error = new Error(response.status === 401 || response.status === 403
+      ? "A autorização da Cloudflare foi recusada. Verifique as permissões do token Workers AI."
+      : response.status === 429
+        ? "O limite gratuito da Cloudflare foi atingido ou o serviço está ocupado. Tente novamente mais tarde."
+        : detail || "A Cloudflare não conseguiu gerar a imagem.");
+    error.status = response.status === 401 || response.status === 403 ? 403 : response.status === 429 ? 429 : 502;
     throw error;
   }
-  const imageData = data.data?.[0]?.b64_json;
+  const imageData = data.result?.image;
   if (!imageData) {
-    const error = new Error("A API OpenAI respondeu, mas não retornou os dados da imagem.");
+    const error = new Error("A Cloudflare respondeu, mas não retornou os dados da imagem.");
     error.status = 502;
     throw error;
   }
-  return `data:image/png;base64,${imageData}`;
+  return `data:image/jpeg;base64,${imageData}`;
 }
 
 app.post("/api/image", async (req, res) => {
@@ -214,13 +216,13 @@ app.post("/api/image", async (req, res) => {
     const creditReservation = await reserveImageCredit(req);
     if (!creditReservation.ok) return res.status(creditReservation.status).json({ error: creditReservation.error, balance: creditReservation.balance });
     imageCreditReserved = true;
-    const image = await generateOpenAIImage(prompt);
+    const image = await generateCloudflareImage(prompt);
     const balance = await creditBalance(req);
     imageCreditReserved = false;
-    return res.json({ image, provider: "openai", credits: balance.balance, charged: 10 });
+    return res.json({ image, provider: "cloudflare", credits: balance.balance, charged: 10 });
   } catch (err) {
     if (imageCreditReserved) await refundImageCredit(req);
-    console.error("CRAude OpenAI image error:", err?.message || err);
+    console.error("CRAude Cloudflare image error:", err?.message || err);
     const timeout = err?.name === "TimeoutError" || err?.name === "AbortError";
     return res.status(timeout ? 504 : (err.status || 502)).json({
       error: timeout ? "A criação da imagem demorou demais. Tente novamente." : (err.message || "Não foi possível conectar ao serviço de imagens.")
@@ -303,13 +305,13 @@ app.post("/api/agents/image", async (req,res) => {
     const creditReservation = await reserveImageCredit(req);
     if (!creditReservation.ok) return res.status(creditReservation.status).json({error:creditReservation.error,balance:creditReservation.balance});
     imageCreditReserved = true;
-    const image = await generateOpenAIImage(`Crie uma imagem original para o agente ${profile.name}, seguindo esta descrição: ${prompt}`);
+    const image = await generateCloudflareImage(`Crie uma imagem original para o agente ${profile.name}, seguindo esta descrição: ${prompt}`);
     const balance = await creditBalance(req);
     imageCreditReserved = false;
-    return res.json({image,agent:profile.name,provider:"openai",credits:balance.balance,charged:10});
+    return res.json({image,agent:profile.name,provider:"cloudflare",credits:balance.balance,charged:10});
   } catch(err) {
     if (imageCreditReserved) await refundImageCredit(req);
-    console.error("CRAude agent OpenAI image error:",err?.message || err);
+    console.error("CRAude agent Cloudflare image error:",err?.message || err);
     const timeout=err?.name==="TimeoutError"||err?.name==="AbortError";
     return res.status(timeout?504:(err.status||502)).json({error:timeout?"A criação da imagem demorou demais. Tente novamente.":(err.message||"Não foi possível conectar ao serviço de imagens.")});
   }
