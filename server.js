@@ -253,7 +253,8 @@ app.post("/api/agents/chat", async (req,res) => {
     if (!profile) return res.status(400).json({error:"Agente inválido."});
     if (!message) return res.status(400).json({error:"Escreva uma mensagem."});
     const agentKeyNames = {
-      security:"AGENT_SECURITY_API_KEY",\n      connector:"GEMINI_API_KEY",
+      security:"AGENT_SECURITY_API_KEY",
+      connector:"GEMINI_API_KEY",
       stores:"AGENT_STORES_API_KEY",
       terms:"AGENT_TERMS_API_KEY",
       digitalLaw:"AGENT_LAW_API_KEY",
