@@ -1,5 +1,7 @@
 import express from "express";
 import dotenv from "dotenv";
+import { Pool } from "pg";
+import crypto from "node:crypto";
 
 dotenv.config();
 const app = express();
@@ -18,6 +20,40 @@ app.use((req, res, next) => {
 });
 app.use((req, res, next) => { if (req.path === "/" || req.path.endsWith(".html")) res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate"); next(); });
 app.use(express.static("public", { etag: false, lastModified: false, maxAge: 0 }));
+app.set("trust proxy", 1);
+const creditPool = process.env.DATABASE_URL ? new Pool({ connectionString: process.env.DATABASE_URL, max: 5, connectionTimeoutMillis: 7000 }) : null;
+let creditSchemaPromise;
+async function ensureCreditSchema() {
+ if (!creditPool) throw new Error("DATABASE_URL não configurada");
+ if (!creditSchemaPromise) {
+  const sql = "CREATE TABLE IF NOT EXISTS craude_credit_accounts (session_hash TEXT PRIMARY KEY, account_type TEXT NOT NULL DEFAULT 'guest', provider_subject TEXT, balance INTEGER NOT NULL DEFAULT 40 CHECK (balance >= 0), daily_grant_date DATE, created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(), UNIQUE(account_type, provider_subject)); CREATE TABLE IF NOT EXISTS craude_credit_ledger (id BIGSERIAL PRIMARY KEY, session_hash TEXT NOT NULL REFERENCES craude_credit_accounts(session_hash), delta INTEGER NOT NULL, reason TEXT NOT NULL, request_id TEXT NOT NULL UNIQUE, created_at TIMESTAMPTZ DEFAULT NOW());";
+  creditSchemaPromise = creditPool.query(sql).catch(e => { creditSchemaPromise = null; throw e; });
+ }
+ return creditSchemaPromise;
+}
+function readCookie(header, name) { const part = (header || "").split(";").map(x => x.trim()).find(x => x.startsWith(name + "=")); return part ? decodeURIComponent(part.slice(name.length + 1)) : ""; }
+app.use("/api", async (req, res, next) => {
+ try {
+  await ensureCreditSchema();
+  let token = readCookie(req.headers.cookie, "craude_guest");
+  if (!/^[A-Za-z0-9_-]{40,80}$/.test(token)) { token = crypto.randomBytes(32).toString("base64url"); const secure = req.secure || req.headers["x-forwarded-proto"] === "https"; res.append("Set-Cookie", "craude_guest=" + token + "; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000" + (secure ? "; Secure" : "")); }
+  req.creditSessionHash = crypto.createHash("sha256").update(token).digest("hex");
+  await creditPool.query("INSERT INTO craude_credit_accounts(session_hash,balance) VALUES($1,40) ON CONFLICT(session_hash) DO NOTHING", [req.creditSessionHash]);
+  req.creditReady = true;
+ } catch(e) { req.creditReady = false; console.error("Credits DB:", e.message); }
+ next();
+});
+async function creditBalance(req) { if (!req.creditReady) throw new Error("Créditos indisponíveis"); const r = await creditPool.query("SELECT balance,account_type FROM craude_credit_accounts WHERE session_hash=$1", [req.creditSessionHash]); return r.rows[0]; }
+async function reserveImageCredit(req) {
+ if (!req.creditReady) return {ok:false,status:503,error:"Sistema de créditos indisponível. Tente novamente."};
+ const c = await creditPool.connect();
+ try { await c.query("BEGIN"); const r = await c.query("UPDATE craude_credit_accounts SET balance=balance-10,updated_at=NOW() WHERE session_hash=$1 AND balance>=10 RETURNING balance", [req.creditSessionHash]);
+  if (!r.rowCount) { const b = await c.query("SELECT balance FROM craude_credit_accounts WHERE session_hash=$1", [req.creditSessionHash]); await c.query("ROLLBACK"); return {ok:false,status:402,error:"Créditos insuficientes. Cada imagem custa 10 créditos.",balance:b.rows[0]?.balance ?? 0}; }
+  await c.query("INSERT INTO craude_credit_ledger(session_hash,delta,reason,request_id) VALUES($1,-10,'image_generation',$2)", [req.creditSessionHash, crypto.randomUUID()]); await c.query("COMMIT"); return {ok:true};
+ } catch(e) { await c.query("ROLLBACK").catch(()=>{}); throw e; } finally { c.release(); }
+}
+async function refundImageCredit(req) { if (!req.creditReady) return; const c=await creditPool.connect(); try { await c.query("BEGIN"); await c.query("UPDATE craude_credit_accounts SET balance=balance+10,updated_at=NOW() WHERE session_hash=$1",[req.creditSessionHash]); await c.query("INSERT INTO craude_credit_ledger(session_hash,delta,reason,request_id) VALUES($1,10,'image_failed_refund',$2)",[req.creditSessionHash,crypto.randomUUID()]); await c.query("COMMIT"); } catch(e) { await c.query("ROLLBACK").catch(()=>{}); console.error("Credit refund:",e.message); } finally { c.release(); } }
+app.get("/api/credits", async (req,res) => { try { const a=await creditBalance(req); return res.json({balance:a.balance,accountType:a.account_type,imageCost:10,dailyGuestAllowance:40,loginAvailable:false}); } catch { return res.status(503).json({error:"Não foi possível consultar seus créditos."}); } });
 
 const PORT = process.env.PORT || 3000;
 const sharedGeminiKey = process.env.GEMINI_API_KEY;
