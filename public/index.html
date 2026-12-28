@@ -169,8 +169,24 @@ html,body{max-width:100%;overflow-x:hidden;overscroll-behavior-y:none}
   }
   #chat.active .chat{padding-bottom:0!important;min-height:0!important}
 }
+
+/* CRAUDE account/credits UI */
+.account-area{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.account-credit{display:flex;align-items:center;gap:9px;padding:8px 12px;border:1px solid #38506f;border-radius:14px;background:rgba(17,27,45,.88);font-size:13px}
+.account-credit .credit-value{font-weight:850;color:var(--cyan)}
+.account-button{display:flex;align-items:center;gap:8px;border:1px solid #5be3e8;background:linear-gradient(135deg,#17354b,#17243a);color:#eff5ff;border-radius:14px;padding:9px 13px;font-weight:800;cursor:pointer}
+.account-avatar{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,#5be3e8,#a78bfa);color:#08111e;font-weight:900}
+.account-modal{position:fixed;inset:0;z-index:10000;background:rgba(3,8,18,.78);display:none;place-items:center;padding:18px}
+.account-modal.open{display:grid}
+.account-dialog{width:min(440px,100%);padding:22px;border:1px solid #38506f;border-radius:20px;background:#111b2d;box-shadow:0 24px 80px #0009}
+.account-dialog h2{margin:0 0 8px}.account-dialog p{color:#b9c9df}
+.account-policy{padding:12px;border:1px solid #38506f;border-radius:12px;background:#0b1424;margin:14px 0}
+.account-close{float:right;border:0;background:transparent;color:#eff5ff;font-size:23px;cursor:pointer}
+.account-provider{width:100%;margin-top:9px;padding:11px;border:1px solid #526783;border-radius:12px;background:#17243a;color:#eff5ff;font-weight:750;cursor:pointer}
+.account-provider:disabled{opacity:.55;cursor:not-allowed}
+@media(max-width:640px){.account-area{width:100%;justify-content:space-between}.account-credit{flex:1}.account-button{white-space:nowrap}}
 </style></head><body><div class="wrap">
-<header><div class="brand"><div class="logo">C</div><div><h1>CRAude</h1><div class="muted">Seu espaço para conversar, criar e transformar ideias em projetos 🤖</div></div></div><div style="display:flex;align-items:center;gap:9px;flex-wrap:wrap"><button id="installAppBtn" type="button" style="display:inline-flex;border:1px solid #fb923c;background:linear-gradient(135deg,#fb923c,#c2410c);color:#1b1008;border-radius:12px;padding:10px 14px;font-weight:850;cursor:pointer">＋ Instalar pelo site</button><button id="installHelpBtn" type="button" style="display:inline-flex;border:1px solid #64748b;background:#17243a;color:#eff5ff;border-radius:12px;padding:10px 14px;font-weight:750;cursor:pointer">Como instalar (iOS / Android)</button><div class="status">● ASSISTENTE • ONLINE QUANDO CONFIGURADO</div></div></header>
+<header><div class="brand"><div class="logo">C</div><div><h1>CRAude</h1><div class="muted">Seu espaço para conversar, criar e transformar ideias em projetos 🤖</div></div></div><div class="account-area"><div class="account-credit" aria-live="polite"><span>Créditos</span><span class="credit-value" id="creditBalance">Indisponível</span></div><button class="account-button" id="accountOpen" type="button"><span class="account-avatar">C</span><span id="accountLabel">Minha conta</span></button><button id="installAppBtn" type="button" style="display:inline-flex;border:1px solid #fb923c;background:linear-gradient(135deg,#fb923c,#c2410c);color:#1b1008;border-radius:12px;padding:10px 14px;font-weight:850;cursor:pointer">＋ Instalar pelo site</button><button id="installHelpBtn" type="button" style="display:inline-flex;border:1px solid #64748b;background:#17243a;color:#eff5ff;border-radius:12px;padding:10px 14px;font-weight:750;cursor:pointer">Como instalar (iOS / Android)</button><div class="status">● ASSISTENTE • ONLINE QUANDO CONFIGURADO</div></div></header>
 <section id="installGuide" aria-labelledby="installGuideTitle" hidden style="margin:14px 0;padding:18px;border:1px solid #fb923c;border-radius:18px;background:linear-gradient(135deg,#17243a,#241b2d)">
 <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><h2 id="installGuideTitle" style="margin:0">Instalar CRAude no celular</h2><button id="closeInstallGuide" type="button" aria-label="Fechar tutorial" style="border:1px solid #64748b;background:#0b1424;color:#fff;border-radius:10px;padding:8px 12px">Fechar ✕</button></div>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:14px">
@@ -200,6 +216,18 @@ html,body{max-width:100%;overflow-x:hidden;overscroll-behavior-y:none}
 <article class="wallpaper"><div class="wallpaper-preview" style="background:repeating-linear-gradient(135deg,#202d4a 0 12px,#334b70 12px 24px)"></div><div class="wallpaper-info"><h3>Geometria</h3><p>Formas geométricas em azul e grafite.</p><button data-wallpaper="geometry">Aplicar prévia</button> <button disabled>Comprar em breve</button></div></article>
 </div><div class="shop-note" id="shopNotice">As prévias são gratuitas. A função de compra ainda não está conectada a um sistema de pagamento; por isso, nenhum pagamento será solicitado aqui.</div></div></section>
 <section class="panel" id="api"><div class="card"><h2>🔑 Central de APIs</h2><p class="muted">As quatro opções aparecem no seletor do chat. Cada uma mantém seu próprio perfil e pode usar a variável secreta configurada no servidor. Basta uma única variável secreta, GEMINI_API_KEY, no servidor Render; cada chat mantém sua própria especialidade e estilo.</p><div class="agent"><b>OpenIO • <span id="openaiStatus">verificando…</span></b><small>Usa GEMINI_API_KEY — programação e ajuda geral, com estilo próprio.</small></div><div class="agent"><b>Groc • <span id="grokStatus">verificando…</span></b><small>Usa GEMINI_API_KEY — criatividade e ideias, com estilo próprio.</small></div><div class="agent"><b>Gemino • <span id="geminiStatus">verificando…</span></b><small>Usa a chave configurada para Gemino — explicações e raciocínio.</small></div><div class="agent"><b>CRAude • <span id="claudeStatus">verificando…</span></b><small>Assistente principal — tutoriais, projetos e orientação passo a passo.</small></div><div class="tip"><b>Importante:</b> nunca coloque uma chave de API no HTML, no chat ou em mensagens. As chaves ficam somente nas variáveis secretas do servidor. A utilização das APIs pode gerar custos; peça a um responsável para cuidar da configuração e dos limites de uso.</div><p class="muted">Documentação oficial: <a class="resource" href="https://platform.openai.com/docs" target="_blank" rel="noopener noreferrer">OpenIO</a> · <a class="resource" href="https://docs.x.ai/" target="_blank" rel="noopener noreferrer">xAI / Groc</a> · <a class="resource" href="https://docs.anthropic.com/" target="_blank" rel="noopener noreferrer">Anthropic / Claude</a>.</p><p class="muted">No Render, configure as variáveis secretas necessárias no Environment. Nunca compartilhe os valores das chaves. Não compartilhe o valor com ninguém.</p></div></section><div class="footer">CRAude • Feito para aprender, criar e organizar projetos.</div></div>
+
+<div class="account-modal" id="accountModal" role="dialog" aria-modal="true" aria-labelledby="accountTitle">
+ <div class="account-dialog">
+  <button class="account-close" id="accountClose" aria-label="Fechar">×</button>
+  <h2 id="accountTitle">Sua conta CRAUDE</h2>
+  <p>Entre para acessar sua conta e acompanhar seus créditos.</p>
+  <div class="account-policy"><strong>Política planejada de créditos</strong><br>Visitante: até 40 créditos.<br>Conta Google ou Apple: 5.000 créditos por dia.<br>Imagem criada com sucesso: 10 créditos.</div>
+  <p id="accountSetupNote">O login e o saldo ainda estão sendo conectados ao sistema seguro. Nenhum crédito será descontado ou exibido como disponível até a ativação.</p>
+  <button class="account-provider" type="button" disabled>Continuar com Google — em configuração</button>
+  <button class="account-provider" type="button" disabled>Continuar com Apple — em configuração</button>
+ </div>
+</div>
 <script>
 const API_BASE='https://craude.onrender.com';
 const form=document.querySelector('#form'),input=document.querySelector('#input'),send=document.querySelector('#send'),messages=document.querySelector('#messages'),notice=document.querySelector('#notice'),provider=document.querySelector('#provider'),providerHint=document.querySelector('#providerHint');
@@ -299,4 +327,9 @@ if(craudeInstallButton){
   });
 }
 
+
+const accountModal=document.getElementById('accountModal');
+document.getElementById('accountOpen')?.addEventListener('click',()=>accountModal.classList.add('open'));
+document.getElementById('accountClose')?.addEventListener('click',()=>accountModal.classList.remove('open'));
+accountModal?.addEventListener('click',e=>{if(e.target===accountModal)accountModal.classList.remove('open')});
 </script></body></html>
