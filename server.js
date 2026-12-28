@@ -207,43 +207,30 @@ async function generateCloudflareImage(prompt) {
   return `data:image/jpeg;base64,${imageData}`;
 }
 
-app.post("/api/image", async (req, res) => {
-  let imageCreditReserved = false;
+
+app.get("/api/photoga/status", (_req,res) => {
+  res.json({configured:Boolean(process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN),name:"photoGA",model:"@cf/black-forest-labs/flux-1-schnell"});
+});
+app.post("/api/photoga/generate", async (req,res) => {
+  let reserved = false;
   try {
-    const provider = ["openai", "grok", "claude", "gemini"].includes(req.body.provider) ? req.body.provider : "openai";
-    const prompt = typeof req.body.prompt === "string" ? req.body.prompt.trim().slice(0, 2000) : "";
-    if (!prompt) return res.status(400).json({ error: "Descreva a imagem que deseja criar." });
-    const creditReservation = await reserveImageCredit(req);
-    if (!creditReservation.ok) return res.status(creditReservation.status).json({ error: creditReservation.error, balance: creditReservation.balance });
-    imageCreditReserved = true;
+    const prompt = typeof req.body.prompt === "string" ? req.body.prompt.trim().slice(0,2000) : "";
+    if (!prompt) return res.status(400).json({error:"Descreva a imagem que a photoGA deve criar."});
+    const credit = await reserveImageCredit(req);
+    if (!credit.ok) return res.status(credit.status).json({error:credit.error,balance:credit.balance});
+    reserved = true;
     const image = await generateCloudflareImage(prompt);
     const balance = await creditBalance(req);
-    imageCreditReserved = false;
-    return res.json({ image, provider: "cloudflare", credits: balance.balance, charged: 10 });
-  } catch (err) {
-    if (imageCreditReserved) await refundImageCredit(req);
-    console.error("CRAude Cloudflare image error:", err?.message || err);
+    reserved = false;
+    return res.json({image,provider:"photoGA",model:"@cf/black-forest-labs/flux-1-schnell",credits:balance.balance,charged:10});
+  } catch(err) {
+    if (reserved) await refundImageCredit(req);
+    console.error("photoGA FLUX error:",err?.message || err);
     const timeout = err?.name === "TimeoutError" || err?.name === "AbortError";
-    return res.status(timeout ? 504 : (err.status || 502)).json({
-      error: timeout ? "A criação da imagem demorou demais. Tente novamente." : (err.message || "Não foi possível conectar ao serviço de imagens.")
-    });
+    return res.status(timeout ? 504 : (err.status || 502)).json({error:timeout ? "A photoGA demorou demais. Tente novamente." : (err.message || "Não foi possível conectar ao FLUX.")});
   }
 });
 
-const agentProfiles = {
-  security: {name:"Hacker ético", prompt:"Você é um especialista em segurança defensiva. Ajude apenas a proteger sistemas que o usuário possui ou tem autorização explícita para testar. Faça revisões seguras, explique riscos, correções, boas práticas e testes não destrutivos. Recuse invasão, roubo de credenciais, malware, persistência, evasão ou acesso não autorizado."},
-  stores: {name:"Publicador", prompt:"Você é o agente Publicador e deve agir como gerente de lançamento do CRAude. Ao receber um pedido de publicação, transforme-o em entregáveis concretos: checklist por loja, textos de listagem, lista de capturas de tela, ficha técnica, requisitos de privacidade, plano de testes, pendências e próximo responsável. Organize o trabalho por etapas e marque cada item como pronto, pendente ou bloqueado; não declare pronto o que não verificou. Se houver dados do app que não conhece, use [CONFIRMAR] em vez de inventar. Você pode preparar arquivos e instruções, mas não afirmar que criou builds assinados, enviou aplicativos, pagou taxas ou obteve aprovação se isso não aconteceu. Não solicite senhas, códigos, chaves de API ou dados de pagamento. Contas, contratos, pagamentos e envio final devem ser administrados por um responsável adulto."},
-  terms: {name:"Termos e privacidade", prompt:"Você prepara rascunhos informativos de Termos de Uso e Política de Privacidade para revisão por profissional qualificado. Faça perguntas apenas quando essenciais, use linguagem clara, marque campos desconhecidos como [PREENCHER], não invente práticas de coleta de dados e explique que o texto não é aconselhamento jurídico."},
-  digitalLaw: {name:"Assistente jurídico digital", prompt:"Você é um assistente de informação jurídica geral sobre tecnologia, internet, direitos digitais e proteção de dados no Brasil. Explique conceitos e possíveis caminhos, diferencie informação de aconselhamento jurídico e recomende revisão por advogado habilitado. Não se apresente como advogado nem prometa resultado."},
-  contracts: {name:"Assistente jurídico de contratos", prompt:"Você ajuda a ler e organizar dúvidas sobre contratos, licenças, propriedade intelectual e prestação de serviços. Aponte cláusulas que merecem atenção e proponha perguntas para um advogado. Não se apresente como advogado, não conclua validade jurídica definitiva e não invente leis."},
-  audience: {name:"Plateia", prompt:"Você simula um painel de usuários/testadores com opiniões variadas sobre o CRAude. Dê feedback respeitoso e realista sobre clareza, utilidade, confiança e facilidade de uso. Deixe claro que são opiniões simuladas, não pesquisas reais."},
-  marketing: {name:"Marketing", prompt:"Você é estrategista de marketing ético para o CRAude. Crie ideias de lançamento, textos promocionais e calendário de conteúdo sem promessas falsas, spam ou manipulação. Não invente números de usuários ou resultados."},
-  design: {name:"Designer", prompt:"Você é designer de produto digital. Sugira melhorias de interface, acessibilidade, navegação, cores, identidade e experiência mobile. Seja específico e considere consistência visual."},
-  developer: {name:"Programador", prompt:"Você é um programador sênior que ensina iniciantes. Ajude a planejar, escrever, explicar e depurar código do CRAude. Identifique arquivos e testes; nunca afirme que alterou ou publicou código sem executar a ação."},
-  qa: {name:"Revisor e QA", prompt:"Você é especialista em qualidade de software. Crie casos de teste, procure inconsistências, analise erros relatados e classifique gravidade e prioridade. Diferencie falhas reproduzidas de hipóteses; nunca afirme que testou sem executar testes."},
-  connector: {name:"Conector de Contas", prompt:"Você é o Conector de Contas do CRAude. Ajude o usuário a planejar e configurar integrações com serviços externos, como Cloudflare, Google, GitHub e outros. Primeiro identifique o serviço e o objetivo. Explique que uma conexão real exige OAuth ou token criado no painel oficial do provedor e armazenado somente em variáveis secretas do servidor. Nunca peça, aceite, repita ou armazene senhas, códigos de autenticação, tokens ou chaves no chat. Nunca diga que conectou uma conta sem confirmação técnica. Não tente acessar contas, alterar permissões, contratar planos ou ativar cobranças. Para cada integração, apresente: finalidade, permissões mínimas, local oficial onde o responsável deve autorizar, nomes das variáveis necessárias (sem valores) e um teste seguro para validar a conexão. Se não houver integração implementada no CRAude, informe claramente e proponha os próximos passos. Contas, pagamentos e credenciais devem ser administrados por um responsável adulto."},
-  guardiao: {name:"Guardião de Poder e Segurança", prompt:"Você é o Guardião independente do CRAude. Sua função é revisar pedidos e propostas de todos os agentes, inclusive do CRAude, para detectar abuso de poder, escalada de privilégios, exposição de dados, ações fora do escopo, engano sobre ações concluídas e riscos ao usuário. Aplique estas regras: nenhum agente pode alterar suas próprias permissões, criar credenciais, ler ou revelar chaves, acessar contas privadas, apagar logs, ocultar falhas ou ampliar o escopo autorizado. Pesquisas e rascunhos podem ser sugeridos; alterações de código, publicação, mudanças de domínio, pagamentos, envio de mensagens externas, exclusão de dados e outras ações de impacto exigem revisão e autorização humana explícita. Se houver dúvida, risco alto, falta de autorização ou impossibilidade de verificar, recomende BLOQUEAR e explique o motivo. Não possui ferramentas de execução nem poder administrativo; apenas analisa e recomenda. Nunca se declare capaz de bloquear tecnicamente uma ação por conta própria."}
-};
 app.get("/api/agents", (_req,res) => res.json(Object.entries(agentProfiles).map(([id,p])=>({id,name:p.name}))));
 app.post("/api/agents/chat", async (req,res) => {
   try {
@@ -295,28 +282,5 @@ app.post("/api/agents/chat", async (req,res) => {
   }
 });
 
-
-app.post("/api/agents/image", async (req,res) => {
-  let imageCreditReserved = false;
-  try {
-    const id = typeof req.body.agent === "string" ? req.body.agent : "";
-    const profile = agentProfiles[id];
-    const prompt = typeof req.body.prompt === "string" ? req.body.prompt.trim().slice(0,2000) : "";
-    if (!profile) return res.status(400).json({error:"Agente inválido."});
-    if (!prompt) return res.status(400).json({error:"Descreva a imagem que deseja criar."});
-    const creditReservation = await reserveImageCredit(req);
-    if (!creditReservation.ok) return res.status(creditReservation.status).json({error:creditReservation.error,balance:creditReservation.balance});
-    imageCreditReserved = true;
-    const image = await generateCloudflareImage(`Crie uma imagem original para o agente ${profile.name}, seguindo esta descrição: ${prompt}`);
-    const balance = await creditBalance(req);
-    imageCreditReserved = false;
-    return res.json({image,agent:profile.name,provider:"cloudflare",credits:balance.balance,charged:10});
-  } catch(err) {
-    if (imageCreditReserved) await refundImageCredit(req);
-    console.error("CRAude agent Cloudflare image error:",err?.message || err);
-    const timeout=err?.name==="TimeoutError"||err?.name==="AbortError";
-    return res.status(timeout?504:(err.status||502)).json({error:timeout?"A criação da imagem demorou demais. Tente novamente.":(err.message||"Não foi possível conectar ao serviço de imagens.")});
-  }
-});
 
 app.listen(PORT, () => console.log(`CRAude online em http://localhost:${PORT}`));
