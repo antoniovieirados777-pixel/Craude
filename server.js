@@ -142,8 +142,8 @@ app.post("/api/image", async (req, res) => {
     if (!prompt) return res.status(400).json({ error: "Descreva a imagem que deseja criar." });
 
     // Usa GenerateContent com chave de API Gemini; a rota Interactions não é adequada para esta autenticação.
-    const configuredModel = process.env.GEMINI_IMAGE_MODEL || "gemini-2.5-flash-image";
-    const modelsToTry = [...new Set([configuredModel, "gemini-3.1-flash-image"])];
+    const configuredModel = process.env.GEMINI_IMAGE_MODEL || "gemini-nano-banana-2.1";
+    const modelsToTry = [...new Set([configuredModel, "gemini-3.1-flash-image", "gemini-2.5-flash-image"])];
     let response;
     let data;
     for (const model of modelsToTry) {
@@ -250,6 +250,57 @@ app.post("/api/agents/chat", async (req,res) => {
   } catch(err) {
     const timeout=err?.name==="TimeoutError"||err?.name==="AbortError";
     return res.status(timeout?504:502).json({error:timeout?"O agente demorou demais para responder.":"Não foi possível conectar ao serviço de IA."});
+  }
+});
+
+
+app.post("/api/agents/image", async (req,res) => {
+  try {
+    const id = typeof req.body.agent === "string" ? req.body.agent : "";
+    const profile = agentProfiles[id];
+    const prompt = typeof req.body.prompt === "string" ? req.body.prompt.trim().slice(0,2000) : "";
+    if (!profile) return res.status(400).json({error:"Agente inválido."});
+    if (!prompt) return res.status(400).json({error:"Descreva a imagem que deseja criar."});
+    const agentKeyNames = {
+      security:"AGENT_SECURITY_API_KEY", stores:"AGENT_STORES_API_KEY",
+      terms:"AGENT_TERMS_API_KEY", digitalLaw:"AGENT_LAW_API_KEY",
+      contracts:"AGENT_CONTRACTS_API_KEY", audience:"AGENT_AUDIENCE_API_KEY",
+      marketing:"AGENT_MARKETING_API_KEY", design:"AGENT_DESIGN_API_KEY",
+      developer:"AGENT_DEVELOPER_API_KEY", qa:"AGENT_QA_API_KEY"
+    };
+    const apiKey = process.env[agentKeyNames[id]] || sharedGeminiKey;
+    if (!apiKey) return res.status(503).json({error:"Geração de imagem não configurada. Um responsável precisa configurar GEMINI_API_KEY ou a chave deste agente no Render."});
+    const configuredModel = process.env.GEMINI_IMAGE_MODEL || "gemini-nano-banana-2.1";
+    const modelsToTry = [...new Set([configuredModel,"gemini-3.1-flash-image","gemini-2.5-flash-image"])];
+    let response, data;
+    for (const model of modelsToTry) {
+      response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+        method:"POST",
+        headers:{"x-goog-api-key":apiKey,"Content-Type":"application/json"},
+        body:JSON.stringify({
+          contents:[{role:"user",parts:[{text:`Crie uma imagem original para o agente ${profile.name}, seguindo esta descrição: ${prompt}`}]}],
+          generationConfig:{responseModalities:["IMAGE"],imageConfig:{aspectRatio:"1:1"}}
+        }),
+        signal:AbortSignal.timeout(180000)
+      });
+      data=await response.json().catch(()=>({}));
+      if(response.ok || ![404,429,500,502,503].includes(response.status) || model===modelsToTry[modelsToTry.length-1]) break;
+    }
+    if(!response.ok){
+      const status=response.status;
+      const reason=status===404?"O modelo Nano Banana não está disponível para esta chave.":status===429?"O limite de geração de imagens foi atingido. Aguarde e tente novamente.":status===401||status===403?"A chave da API foi recusada ou não tem permissão para gerar imagens.":"O serviço de imagens está temporariamente indisponível.";
+      console.error("Agent image error:",{agent:id,status,message:data.error?.message});
+      return res.status(502).json({error:reason});
+    }
+    const parts=(data.candidates||[]).flatMap(c=>c.content?.parts||[]);
+    const imagePart=parts.find(p=>p.inlineData?.data||p.inline_data?.data);
+    const imageData=imagePart?.inlineData?.data||imagePart?.inline_data?.data;
+    const mimeType=imagePart?.inlineData?.mimeType||imagePart?.inline_data?.mime_type||"image/png";
+    if(!imageData||!mimeType.startsWith("image/")) return res.status(502).json({error:"O modelo respondeu, mas não enviou uma imagem. Tente outra descrição."});
+    return res.json({image:`data:${mimeType};base64,${imageData}`,agent:profile.name});
+  } catch(err) {
+    const timeout=err?.name==="TimeoutError"||err?.name==="AbortError";
+    return res.status(timeout?504:502).json({error:timeout?"A criação da imagem demorou demais. Tente novamente.":"Não foi possível conectar ao serviço de imagens."});
   }
 });
 
