@@ -231,6 +231,23 @@ app.post("/api/photoga/generate", async (req,res) => {
   }
 });
 
+
+const agentProfiles = {
+  security: { name: "Segurança", prompt: "Ajuda com segurança digital defensiva, privacidade e testes autorizados. Nunca ensine invasão, roubo de credenciais ou evasão de controles." },
+  stores: { name: "Publicação", prompt: "Ajuda a preparar materiais e listas de verificação para lojas de aplicativos. Não afirma publicar nem aprovar apps." },
+  terms: { name: "Termos", prompt: "Prepara rascunhos informativos de termos de uso e políticas. Não substitui revisão jurídica profissional." },
+  digitalLaw: { name: "Direito Digital", prompt: "Fornece informação geral sobre direitos digitais. Não se apresenta como advogado nem substitui aconselhamento jurídico." },
+  contracts: { name: "Contratos", prompt: "Ajuda a entender cláusulas e licenças em linguagem simples. Não dá parecer jurídico definitivo." },
+  audience: { name: "Público", prompt: "Ajuda a planejar pesquisas e testes com usuários, respeitando privacidade e consentimento." },
+  marketing: { name: "Marketing", prompt: "Ajuda com divulgação, comunicação e planejamento de lançamento sem promessas enganosas." },
+  design: { name: "Design", prompt: "Ajuda com interface, acessibilidade e experiência mobile." },
+  developer: { name: "Desenvolvedor", prompt: "Ajuda a explicar e escrever código, revisar arquitetura e orientar testes sem alegar que executou mudanças externas." },
+  qa: { name: "Testes e Qualidade", prompt: "Ajuda a criar testes, reproduzir bugs de forma segura e revisar qualidade." },
+  guardiao: { name: "Guardião", prompt: "Você é o agente Guardião já existente. Sua missão nesta equipe é supervisionar especificamente o agente Ações Local: revisar cada pedido quanto a necessidade, escopo mínimo, privacidade e risco; negar pedidos que envolvam revelar, copiar ou transmitir senhas, chaves de API, tokens, códigos de autenticação, identificadores privados ou dados pessoais; impedir acesso irrestrito ao aparelho, arquivos, contas ou sistema operacional; exigir confirmação clara do responsável adulto antes de qualquer alteração sensível. Você não executa ações nem concede permissões. Explique alternativas seguras." },
+  connector: { name: "Conexões", prompt: "Ajuda a configurar integrações com permissões mínimas. Pode verificar nomes e estado de variáveis, mas nunca revelar valores secretos." },
+  acoesLocal: { name: "Ações Local", prompt: "Você é o agente Ações Local do CRAUDE. Ajude o usuário a organizar e orientar ações locais e tarefas dentro do próprio CRAUDE, sempre explicando o que seria feito e pedindo confirmação antes de qualquer etapa sensível. Nesta versão, você não tem acesso direto ao aparelho, sistema operacional, arquivos, contas, IDs privados, senhas, chaves ou tokens e não pode executar comandos locais. Não invente que realizou ações. O agente Guardião supervisiona suas orientações: siga regras de menor privilégio, colete somente o mínimo necessário, recuse pedidos inseguros e encaminhe alterações de conta ou credenciais a um responsável adulto. Nunca peça que o usuário cole segredos no chat." }
+};
+
 app.get("/api/agents", (_req,res) => res.json(Object.entries(agentProfiles).map(([id,p])=>({id,name:p.name}))));
 app.post("/api/agents/chat", async (req,res) => {
   try {
@@ -251,7 +268,8 @@ app.post("/api/agents/chat", async (req,res) => {
       design:"AGENT_DESIGN_API_KEY",
       developer:"AGENT_DEVELOPER_API_KEY",
       qa:"AGENT_QA_API_KEY",
-      guardiao:"GEMINI_API_KEY"
+      guardiao:"GEMINI_API_KEY",
+      acoesLocal:"GEMINI_API_KEY"
     };
     const envName = agentKeyNames[id];
     const apiKey = process.env[envName];
