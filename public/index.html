@@ -212,7 +212,49 @@ provider.addEventListener('change',()=>{chatMessages[activeProvider]=messages.in
 async function refreshApiStatus(){try{const r=await fetch(`${API_BASE}/api/status`);const s=await r.json();for(const key of ['openai','grok','gemini','claude']){const el=document.getElementById(key+'Status');el.textContent=s[key]?'chave encontrada':'chave ausente';el.style.color=s[key]?'var(--green)':'#ffbd75';const choice=document.querySelector('[data-provider="'+key+'"]');if(choice){const badge=choice.querySelector('small');badge.textContent=(key==='openai'?'Programação e geral':key==='grok'?'Criatividade e ideias':key==='gemini'?'Explicações e raciocínio':'Assistente principal e projetos')+(s[key]?' • chave encontrada':' • falta configurar');}}document.getElementById('providerAvailability').textContent=['openai','grok','gemini','claude'].every(k=>s[k])?'As três opções encontraram uma chave no servidor. Isso não garante resposta da API.':'Uma ou mais opções não encontraram chave no servidor.';}catch{for(const key of ['openai','grok','gemini','claude']){const el=document.getElementById(key+'Status');if(el)el.textContent='indisponível';}document.getElementById('providerAvailability').textContent='Não foi possível verificar a conexão.';}}
 refreshApiStatus();
 document.querySelectorAll('[data-provider]').forEach(b=>b.addEventListener('click',()=>{provider.value=b.dataset.provider;provider.dispatchEvent(new Event('change'));}));
-async function submit(text){const value=(text??input.value).trim();if(!value)return;input.value='';bubble(value,'user');history.push({role:'user',content:value});chatHistories[provider.value]=history;send.disabled=true;send.textContent='...';notice.textContent=provider.options[provider.selectedIndex].text+' está pensando…';try{if(/\b(imagem|imagens|foto|fotografia|desenho|ilustração|ilustre|thumbnail|capa|wallpaper|banana)\b/i.test(value)){notice.textContent='Criando sua imagem…';const ir=await fetch(`${API_BASE}/api/image`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({provider:provider.value,prompt:value})});const idata=await ir.json();if(!ir.ok)throw new Error(idata.error||'Falha ao criar imagem.');if(!idata.image||typeof idata.image!=='string'||!idata.image.startsWith('data:image/'))throw new Error('O servidor não devolveu uma imagem válida.');const wrap=document.createElement('div');wrap.className='msg bot';const who=document.createElement('div');who.className='who';who.textContent='IMAGEM CRAUDE • '+provider.options[provider.selectedIndex].text.toUpperCase();const img=document.createElement('img');img.src=idata.image;img.alt='Imagem criada pelo CRAude';img.loading='lazy';img.style.cssText='display:block;max-width:100%;height:auto;border-radius:12px;margin-top:8px';wrap.append(who,img);messages.append(wrap);messages.scrollTop=messages.scrollHeight;notice.textContent='Imagem criada!';return;}const r=await fetch(`${API_BASE}/api/chat`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({provider:provider.value,mode:document.getElementById("chatMode").value,messages:history})});const data=await r.json();if(!r.ok)throw new Error(data.error||'Não foi possível falar com a IA.');const answer=data.reply||'Não recebi uma resposta.';bubble(answer,'assistant',provider.options[provider.selectedIndex].text.toUpperCase());history.push({role:'assistant',content:answer});chatHistories[provider.value]=history;notice.textContent='Resposta recebida de '+provider.options[provider.selectedIndex].text+'.';}catch(e){bubble('Falha no chat '+provider.options[provider.selectedIndex].text+': '+(e.message||'não foi possível conectar à IA. Tente novamente.'),'assistant',provider.options[provider.selectedIndex].text.toUpperCase()+' • AVISO');notice.textContent='O chat não respondeu: '+(e.message||'falha de conexão');}finally{chatMessages[provider.value]=messages.innerHTML;send.disabled=false;send.textContent='Enviar';input.focus()}}
+function detectIntent(value){
+ const t=String(value||'').toLocaleLowerCase('pt-BR');
+ const imageWords=/\\b(imagem|imagens|foto|fotografia|desenho|ilustra\\w*|thumbnail|capa|wallpaper|retrato|paisagem|logotipo|logo|avatar|banana)\\b/i;
+ const imageAction=/\\b(gere|gerar|crie|criar|desenhe|desenhar|faça|fazer|produza|produzir|ilustre|ilustrar|pinte|pintar|mostre|mostrar)\\b/i;
+ const imageIntent=/\\b(imagem|imagens|foto|fotografia|desenho|ilustra\\w*|thumbnail|capa|wallpaper|retrato|paisagem|logotipo|logo|avatar)\\b/i.test(t) ||
+   (imageAction.test(t) && /\\b(banana|gato|cachorro|casa|carro|personagem|monstro|dragão|avião|flor|árvore|planeta|robô|paisagem|retrato)\\b/i.test(t));
+ const textIntent=/\\b(explique|explica|explique|como|por que|porque|qual|quais|o que|quem|quando|onde|compare|comparar|resuma|resumir|descreva|descrever|me diga|me conte|ensine|ensinar|calcule|calcular|responda|responder)\\b/i.test(t);
+ return {image:imageIntent,text:!imageIntent||textIntent};
+}
+function showGeneratedImage(image,providerName){
+ const wrap=document.createElement('div');wrap.className='msg bot';
+ const who=document.createElement('div');who.className='who';who.textContent='IMAGEM CRAUDE • '+providerName.toUpperCase();
+ const img=document.createElement('img');img.src=image;img.alt='Imagem criada pelo CRAude';img.loading='lazy';
+ img.style.cssText='display:block;max-width:100%;height:auto;border-radius:12px;margin-top:8px';
+ wrap.append(who,img);messages.append(wrap);messages.scrollTop=messages.scrollHeight;
+}
+async function submit(text){
+ const value=(text??input.value).trim();if(!value)return;
+ input.value='';bubble(value,'user');history.push({role:'user',content:value});chatHistories[provider.value]=history;
+ send.disabled=true;send.textContent='...';const selectedProvider=provider.value;
+ const providerName=provider.options[provider.selectedIndex].text;const intent=detectIntent(value);
+ try{
+  if(intent.image){
+   notice.textContent='Criando sua imagem…';
+   const ir=await fetch(`${API_BASE}/api/image`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({provider:selectedProvider,prompt:value})});
+   const idata=await ir.json();if(!ir.ok)throw new Error(idata.error||'Falha ao criar imagem.');
+   if(!idata.image||typeof idata.image!=='string'||!idata.image.startsWith('data:image/'))throw new Error('O gerador não devolveu uma imagem válida.');
+   showGeneratedImage(idata.image,providerName);notice.textContent='Imagem criada pelo '+providerName+'.';
+  }
+  if(intent.text){
+   notice.textContent=intent.image?'Imagem pronta. Preparando a resposta…':providerName+' está pensando…';
+   const r=await fetch(`${API_BASE}/api/chat`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({provider:selectedProvider,mode:document.getElementById('chatMode').value,messages:history})});
+   const data=await r.json();if(!r.ok)throw new Error(data.error||'Não foi possível falar com a IA.');
+   const answer=data.reply||'Não recebi uma resposta.';bubble(answer,'assistant',providerName.toUpperCase());
+   history.push({role:'assistant',content:answer});chatHistories[selectedProvider]=history;notice.textContent='Resposta recebida de '+providerName+'.';
+  }
+ }catch(e){
+  bubble((intent.image?'Falha ao gerar imagem: ':'Falha no chat ')+providerName+': '+(e.message||'não foi possível conectar.'),'assistant',providerName.toUpperCase()+' • AVISO');
+  notice.textContent='Não foi possível concluir: '+(e.message||'falha de conexão');
+ }finally{
+  chatMessages[selectedProvider]=messages.innerHTML;send.disabled=false;send.textContent='Enviar';input.focus();
+ }
+}
 document.getElementById('imageBtn').addEventListener('click',async()=>{const prompt=input.value.trim();if(!prompt){notice.textContent='Escreva uma descrição para a imagem primeiro.';input.focus();return;}/* Todos os quatro chats usam o serviço de imagem Gemini com a chave própria ou compartilhada. */send.disabled=true;document.getElementById('imageBtn').disabled=true;notice.textContent='Criando sua imagem…';bubble('Criando imagem: '+prompt,'user');try{const r=await fetch(`${API_BASE}/api/image`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({provider:provider.value,prompt})});const data=await r.json();if(!r.ok)throw new Error(data.error||'Falha ao criar imagem.');if(!data.image||typeof data.image!=='string'||!data.image.startsWith('data:image/'))throw new Error('O servidor não devolveu um arquivo de imagem válido.');const wrap=document.createElement('div');wrap.className='msg bot';const who=document.createElement('div');who.className='who';who.textContent='IMAGEM CRAUDE • '+provider.options[provider.selectedIndex].text.toUpperCase();const img=document.createElement('img');img.src=data.image;img.alt='Imagem criada pelo CRAude';img.loading='lazy';img.style.cssText='display:block;max-width:100%;height:auto;border-radius:12px;margin-top:8px';wrap.append(who,img);messages.append(wrap);messages.scrollTop=messages.scrollHeight;notice.textContent='Imagem criada!';}catch(e){bubble('Aviso automático: '+e.message,'assistant','SISTEMA CRAUDE');notice.textContent='Não foi possível criar a imagem.';}finally{send.disabled=false;document.getElementById('imageBtn').disabled=false;input.focus();}});form.addEventListener('submit',e=>{e.preventDefault();submit()});document.querySelectorAll('[data-prompt]').forEach(b=>b.addEventListener('click',()=>submit(b.dataset.prompt)));
 document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t===b));document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id===b.dataset.tab))}));
 
