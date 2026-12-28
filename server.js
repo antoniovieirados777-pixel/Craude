@@ -208,10 +208,14 @@ app.post("/api/chat", async (req, res) => {
 });
 
 async function generateCloudflareImage(prompt, variant = "balanced") {
-  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
-  const apiToken = process.env.CLOUDFLARE_API_TOKEN;
-  if (!accountId || !apiToken) {
-    const error = new Error("A photoGA ainda não está pronta. A configuração do serviço precisa ser verificada.");
+  const accountId = (process.env.CLOUDFLARE_ACCOUNT_ID || "").trim();
+  const apiToken = (process.env.CLOUDFLARE_API_TOKEN || "").trim();
+  const missingConfig = [];
+  if (!accountId) missingConfig.push("CLOUDFLARE_ACCOUNT_ID");
+  if (!apiToken) missingConfig.push("CLOUDFLARE_API_TOKEN");
+  if (missingConfig.length) {
+    console.error("photoGA configuration missing:", missingConfig.join(", "));
+    const error = new Error("Configuração incompleta da photoGA. Verifique no Render: " + missingConfig.join(", ") + ".");
     error.status = 503;
     throw error;
   }
@@ -250,7 +254,10 @@ async function generateCloudflareImage(prompt, variant = "balanced") {
 
 
 app.get("/api/photoga/status", (_req,res) => {
-  res.json({configured:Boolean(process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN),name:"photoGA",model:process.env.PHOTOGA_MODEL || "@cf/black-forest-labs/flux-1-schnell",variants:["fast","balanced","detail"],defaultVariant:process.env.PHOTOGA_DEFAULT_VARIANT || "balanced"});
+  const missing = [];
+  if (!(process.env.CLOUDFLARE_ACCOUNT_ID || "").trim()) missing.push("CLOUDFLARE_ACCOUNT_ID");
+  if (!(process.env.CLOUDFLARE_API_TOKEN || "").trim()) missing.push("CLOUDFLARE_API_TOKEN");
+  res.json({configured:missing.length === 0,missing,name:"photoGA",model:process.env.PHOTOGA_MODEL || "@cf/black-forest-labs/flux-1-schnell",variants:["fast","balanced","detail"],defaultVariant:process.env.PHOTOGA_DEFAULT_VARIANT || "balanced"});
 });
 app.post("/api/photoga/generate", async (req,res) => {
   let reserved = false;
