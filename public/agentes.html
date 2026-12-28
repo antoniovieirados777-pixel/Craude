@@ -2,6 +2,20 @@
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#080d19"><title>10 Agentes | CRAude</title>
 <style>
 :root{color-scheme:dark;--bg:#080d19;--panel:#111b2d;--line:#2c4162;--txt:#eff5ff;--muted:#a9bad4;--accent:#fb923c}*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 12% 0%,#26376b 0,transparent 36%),var(--bg);color:var(--txt);font:16px/1.55 system-ui,sans-serif}.wrap{max-width:1100px;margin:auto;padding:20px}header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}a{color:#8ee7ef}h1{margin:0;font-size:clamp(27px,5vw,40px)}.sub{color:var(--muted)}.layout{display:grid;grid-template-columns:300px minmax(0,1fr);gap:16px;margin-top:20px}.card{background:linear-gradient(155deg,#15233b,#0d1524);border:1px solid var(--line);border-radius:18px;padding:16px}.agents{display:grid;gap:8px}.agent{width:100%;text-align:left;border:1px solid var(--line);border-radius:12px;background:#0c1729;color:var(--txt);padding:11px;cursor:pointer}.agent.active{border-color:var(--accent);background:#33251d}.agent small{display:block;color:var(--muted)}.chat{min-height:570px;display:flex;flex-direction:column}.notice{font-size:12px;color:var(--muted);background:#1b2a45;padding:10px;border-radius:12px;margin:8px 0 12px}.messages{flex:1;min-height:350px;max-height:500px;overflow:auto;display:flex;flex-direction:column;gap:10px}.msg{padding:12px;border-radius:13px;max-width:92%;white-space:pre-wrap;overflow-wrap:anywhere}.user{align-self:flex-end;background:#30446f}.bot{align-self:flex-start;background:#1b2a45;border:1px solid #304867}.form{display:flex;gap:8px;border-top:1px solid var(--line);padding-top:12px}.form input{flex:1;min-width:0;background:#080f1d;border:1px solid var(--line);border-radius:12px;padding:13px;color:var(--txt);font:inherit}.form button{background:var(--accent);color:#211306;border:0;border-radius:12px;padding:0 18px;font-weight:800}.form button:disabled{opacity:.5}.legal{font-size:12px;color:var(--muted);margin-top:12px}@media(max-width:760px){.layout{grid-template-columns:1fr}.agents{grid-template-columns:repeat(2,minmax(0,1fr))}.chat{min-height:520px}}@media(max-width:420px){.agents{grid-template-columns:1fr}}
+
+/* Barra de escrita fixa e correção de rolagem no app instalado */
+html,body{max-width:100%;overflow-x:hidden;overscroll-behavior-y:none}
+.chat{min-height:0;min-width:0}
+.messages{min-height:0;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.form{position:sticky;bottom:0;z-index:12;flex-shrink:0;margin-top:auto;padding:12px 0 calc(9px + env(safe-area-inset-bottom));background:linear-gradient(180deg,rgba(13,21,36,.88),rgba(13,21,36,.99) 24%);backdrop-filter:blur(14px)}
+@media(max-width:760px){
+ .layout{min-width:0}
+ .chat{display:flex;min-height:calc(100dvh - 180px);min-height:calc(100vh - 180px)}
+ .messages{flex:1 1 auto;max-height:none;min-height:240px}
+ .form{position:sticky;bottom:0;padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+}
+@media(max-width:430px){.form{gap:6px}.form input{font-size:16px}.form button{padding:0 11px}}
+
 </style></head><body><main class="wrap">
 <header><div><h1>10 agentes do CRAude</h1><div class="sub">Uma equipe com funções diferentes, agora com geração de imagens por Nano Banana.</div></div><a href="/">← Voltar ao CRAude</a></header>
 <div class="layout"><aside class="card"><h2>Escolha um agente</h2><div id="agents" class="agents">Carregando agentes…</div></aside>
