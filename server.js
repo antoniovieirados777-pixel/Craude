@@ -269,7 +269,6 @@ app.post("/api/agents/chat", async (req,res) => {
       developer:"AGENT_DEVELOPER_API_KEY",
       qa:"AGENT_QA_API_KEY",
       guardiao:"GEMINI_API_KEY",
-      acoesLocal:"GEMINI_API_KEY"
     };
     const envName = agentKeyNames[id];
     const apiKey = process.env[envName];
