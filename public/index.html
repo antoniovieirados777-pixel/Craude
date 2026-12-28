@@ -140,33 +140,34 @@ html,body{max-width:100%;overflow-x:hidden;overscroll-behavior-y:none}
 }
 
 
-/* Barra de mensagem realmente fixa no celular; evita sumir ou deslocar ao rolar */
+
+/* Correção: a barra acompanha o fluxo do chat, não a tela durante a rolagem */
+#chat .composer{
+  position:static!important;
+  inset:auto!important;
+  z-index:auto!important;
+  width:100%!important;
+  margin-top:14px!important;
+  padding:13px 0 8px!important;
+  background:transparent!important;
+  backdrop-filter:none!important;
+  box-shadow:none!important;
+  border:0!important;
+}
+#chat .chat{padding-bottom:0!important;min-height:0}
+#chat .messages{scroll-padding-bottom:0;overscroll-behavior:auto}
 @media(max-width:850px){
   #chat.active .composer{
-    position:fixed!important;
-    left:10px!important;
-    right:10px!important;
-    bottom:calc(8px + env(safe-area-inset-bottom))!important;
-    z-index:1000!important;
-    width:auto!important;
-    margin:0!important;
-    padding:10px!important;
-    border:1px solid rgba(112,231,239,.28)!important;
-    border-radius:16px!important;
-    background:rgba(8,15,29,.97)!important;
-    box-shadow:0 10px 35px rgba(0,0,0,.42)!important;
-    backdrop-filter:blur(16px);
+    position:static!important;
+    left:auto!important;right:auto!important;bottom:auto!important;
+    margin:14px 0 0!important;
+    padding:13px 0 8px!important;
+    border:0!important;border-radius:0!important;
+    background:transparent!important;
+    box-shadow:none!important;backdrop-filter:none!important;
   }
-  #chat.active .chat{padding-bottom:105px!important;min-height:0!important}
-  #chat.active .messages{padding-bottom:18px!important;scroll-padding-bottom:120px}
-  #chat.active{overflow:visible}
-  html,body{overscroll-behavior-y:contain}
+  #chat.active .chat{padding-bottom:0!important;min-height:0!important}
 }
-@media(max-width:430px){
-  #chat.active .composer{left:7px!important;right:7px!important;gap:6px!important}
-  #chat.active .composer input{font-size:16px!important}
-}
-
 </style></head><body><div class="wrap">
 <header><div class="brand"><div class="logo">C</div><div><h1>CRAude</h1><div class="muted">Seu espaço para conversar, criar e transformar ideias em projetos 🤖</div></div></div><div style="display:flex;align-items:center;gap:9px;flex-wrap:wrap"><button id="installAppBtn" type="button" style="display:inline-flex;border:1px solid #fb923c;background:linear-gradient(135deg,#fb923c,#c2410c);color:#1b1008;border-radius:12px;padding:10px 14px;font-weight:850;cursor:pointer">＋ Instalar pelo site</button><button id="installHelpBtn" type="button" style="display:inline-flex;border:1px solid #64748b;background:#17243a;color:#eff5ff;border-radius:12px;padding:10px 14px;font-weight:750;cursor:pointer">Como instalar (iOS / Android)</button><div class="status">● ASSISTENTE • ONLINE QUANDO CONFIGURADO</div></div></header>
 <section id="installGuide" aria-labelledby="installGuideTitle" hidden style="margin:14px 0;padding:18px;border:1px solid #fb923c;border-radius:18px;background:linear-gradient(135deg,#17243a,#241b2d)">
