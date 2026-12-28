@@ -110,7 +110,8 @@ app.post("/api/chat", async (req, res) => {
     if (!response.ok) {
       console.error("Gemini API error:", { status: response.status, message: data.error?.message });
       const reason = response.status === 404 ? "O modelo configurado não está disponível para esta chave." : response.status === 429 ? "O limite de uso da API foi atingido. Aguarde e tente novamente." : response.status === 401 || response.status === 403 ? "A chave Gemini foi recusada ou não tem permissão." : "A API Gemini está temporariamente indisponível.";
-      return res.json({ reply: `Mensagem automática do CRAude: ${reason} Este não é seu chat; a IA não respondeu. Confira a chave, o acesso ao modelo e os limites no Google AI Studio.`, fallback: true });
+      const httpStatus = [401,403,404,429,503].includes(response.status) ? response.status : 502;
+      return res.status(httpStatus).json({ error: reason, provider, retryable: [429,500,502,503].includes(response.status) });
     }
 
     const answer = (data.candidates || [])
