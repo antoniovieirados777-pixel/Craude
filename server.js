@@ -171,12 +171,16 @@ app.post("/api/chat", async (req, res) => {
   }
 });
 app.post("/api/image", async (req, res) => {
+  let imageCreditReserved = false;
   try {
     const provider = ["openai", "grok", "claude", "gemini"].includes(req.body.provider) ? req.body.provider : "gemini";
     const apiKey = geminiKeys[provider];
     const prompt = typeof req.body.prompt === "string" ? req.body.prompt.trim().slice(0, 2000) : "";
     if (!apiKey) return res.status(503).json({ error: "Configure uma chave Gemini no Environment do Render." });
     if (!prompt) return res.status(400).json({ error: "Descreva a imagem que deseja criar." });
+    const creditReservation = await reserveImageCredit(req);
+    if (!creditReservation.ok) return res.status(creditReservation.status).json({ error: creditReservation.error, balance: creditReservation.balance });
+    imageCreditReserved = true;
 
     // Usa GenerateContent com chave de API Gemini; a rota Interactions não é adequada para esta autenticação.
     const configuredModel = process.env.GEMINI_IMAGE_MODEL || "gemini-nano-banana-2.1";
@@ -210,6 +214,7 @@ app.post("/api/image", async (req, res) => {
         status === 401 || status === 403 ? "A chave Gemini foi recusada ou não tem permissão para gerar imagens." :
         detail ? `A API de imagens recusou o pedido: ${detail.slice(0, 300)}` :
         "O serviço de geração de imagens está temporariamente indisponível.";
+      if (imageCreditReserved) { await refundImageCredit(req); imageCreditReserved = false; }
       return res.status(status).json({ error: message });
     }
 
@@ -219,10 +224,12 @@ app.post("/api/image", async (req, res) => {
     const mimeType = imagePart?.inlineData?.mimeType || imagePart?.inline_data?.mime_type || "image/png";
     if (!imageData || !mimeType.startsWith("image/")) {
       console.error("Gemini image response contained no inline image:", JSON.stringify(data).slice(0, 1200));
+      if (imageCreditReserved) { await refundImageCredit(req); imageCreditReserved = false; }
       return res.status(502).json({ error: "O modelo respondeu, mas não enviou uma imagem. Verifique se esse modelo está liberado para sua chave." });
     }
-    return res.json({ image: `data:${mimeType};base64,${imageData}` });
+    const balance = await creditBalance(req); imageCreditReserved = false; return res.json({ image: `data:${mimeType};base64,${imageData}`, credits: balance.balance, charged: 10 });
   } catch (err) {
+    if (imageCreditReserved) await refundImageCredit(req);
     console.error("CRAude image error:", err?.message || err);
     const timeout = err?.name === "TimeoutError" || err?.name === "AbortError";
     return res.status(timeout ? 504 : 502).json({ error: timeout ? "A criação da imagem demorou demais. Tente novamente." : "Não foi possível conectar ao serviço de imagens. Tente novamente." });
@@ -281,12 +288,14 @@ app.post("/api/agents/chat", async (req,res) => {
     const data=await response.json().catch(()=>({}));
     if(!response.ok){
       const reason=response.status===429?"Limite de uso atingido. Tente mais tarde.":response.status===401||response.status===403?"A chave da API foi recusada ou não tem permissão.":"O serviço de IA está temporariamente indisponível.";
+      if (imageCreditReserved) { await refundImageCredit(req); imageCreditReserved = false; }
       return res.status(502).json({error:reason});
     }
     const answer=(data.candidates||[]).flatMap(c=>c.content?.parts||[]).filter(p=>typeof p.text==="string").map(p=>p.text).join("\n").trim().replace(/\*/g,"");
     if(!answer) return res.status(502).json({error:"O modelo não retornou uma resposta."});
     return res.json({reply:answer,agent:profile.name});
   } catch(err) {
+    if (imageCreditReserved) await refundImageCredit(req);
     const timeout=err?.name==="TimeoutError"||err?.name==="AbortError";
     return res.status(timeout?504:502).json({error:timeout?"O agente demorou demais para responder.":"Não foi possível conectar ao serviço de IA."});
   }
@@ -294,12 +303,16 @@ app.post("/api/agents/chat", async (req,res) => {
 
 
 app.post("/api/agents/image", async (req,res) => {
+  let imageCreditReserved = false;
   try {
     const id = typeof req.body.agent === "string" ? req.body.agent : "";
     const profile = agentProfiles[id];
     const prompt = typeof req.body.prompt === "string" ? req.body.prompt.trim().slice(0,2000) : "";
     if (!profile) return res.status(400).json({error:"Agente inválido."});
     if (!prompt) return res.status(400).json({error:"Descreva a imagem que deseja criar."});
+    const creditReservation = await reserveImageCredit(req);
+    if (!creditReservation.ok) return res.status(creditReservation.status).json({ error: creditReservation.error, balance: creditReservation.balance });
+    imageCreditReserved = true;
     const agentKeyNames = {
       security:"AGENT_SECURITY_API_KEY", stores:"AGENT_STORES_API_KEY",
       terms:"AGENT_TERMS_API_KEY", digitalLaw:"AGENT_LAW_API_KEY",
@@ -335,8 +348,8 @@ app.post("/api/agents/image", async (req,res) => {
     const imagePart=parts.find(p=>p.inlineData?.data||p.inline_data?.data);
     const imageData=imagePart?.inlineData?.data||imagePart?.inline_data?.data;
     const mimeType=imagePart?.inlineData?.mimeType||imagePart?.inline_data?.mime_type||"image/png";
-    if(!imageData||!mimeType.startsWith("image/")) return res.status(502).json({error:"O modelo respondeu, mas não enviou uma imagem. Tente outra descrição."});
-    return res.json({image:`data:${mimeType};base64,${imageData}`,agent:profile.name});
+    if(!imageData||!mimeType.startsWith("image/")) { if (imageCreditReserved) { await refundImageCredit(req); imageCreditReserved = false; } return res.status(502).json({error:"O modelo respondeu, mas não enviou uma imagem. Tente outra descrição."}); }
+    const balance = await creditBalance(req); imageCreditReserved = false; return res.json({image:`data:${mimeType};base64,${imageData}`,agent:profile.name,credits:balance.balance,charged:10});
   } catch(err) {
     const timeout=err?.name==="TimeoutError"||err?.name==="AbortError";
     return res.status(timeout?504:502).json({error:timeout?"A criação da imagem demorou demais. Tente novamente.":"Não foi possível conectar ao serviço de imagens."});
