@@ -207,7 +207,7 @@ app.post("/api/chat", async (req, res) => {
   }
 });
 
-async function generateCloudflareImage(prompt) {
+async function generateCloudflareImage(prompt, variant = "balanced") {
   const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
   const apiToken = process.env.CLOUDFLARE_API_TOKEN;
   if (!accountId || !apiToken) {
@@ -215,11 +215,15 @@ async function generateCloudflareImage(prompt) {
     error.status = 503;
     throw error;
   }
-  const model = "@cf/black-forest-labs/flux-1-schnell";
+  const model = process.env.PHOTOGA_MODEL || "@cf/black-forest-labs/flux-1-schnell";
+  const stepKeys = { fast: "PHOTOGA_VARIANT_FAST_STEPS", balanced: "PHOTOGA_VARIANT_BALANCED_STEPS", detail: "PHOTOGA_VARIANT_DETAIL_STEPS" };
+  const defaults = { fast: 2, balanced: 4, detail: 8 };
+  const rawSteps = process.env[stepKeys[variant]] || String(defaults[variant] || defaults.balanced);
+  const steps = Math.max(1, Math.min(8, Number.parseInt(rawSteps, 10) || defaults.balanced));
   const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/run/${model}`, {
     method: "POST",
     headers: { "Authorization": `Bearer ${apiToken}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ prompt, steps: 4 }),
+    body: JSON.stringify({ prompt, steps }),
     signal: AbortSignal.timeout(180000)
   });
   const data = await response.json().catch(() => ({}));
@@ -245,7 +249,7 @@ async function generateCloudflareImage(prompt) {
 
 
 app.get("/api/photoga/status", (_req,res) => {
-  res.json({configured:Boolean(process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN),name:"photoGA",model:"@cf/black-forest-labs/flux-1-schnell"});
+  res.json({configured:Boolean(process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN),name:"photoGA",model:process.env.PHOTOGA_MODEL || "@cf/black-forest-labs/flux-1-schnell",variants:["fast","balanced","detail"],defaultVariant:process.env.PHOTOGA_DEFAULT_VARIANT || "balanced"});
 });
 app.post("/api/photoga/generate", async (req,res) => {
   let reserved = false;
@@ -255,10 +259,11 @@ app.post("/api/photoga/generate", async (req,res) => {
     const credit = await reserveImageCredit(req);
     if (!credit.ok) return res.status(credit.status).json({error:credit.error,balance:credit.balance});
     reserved = true;
-    const image = await generateCloudflareImage(prompt);
+    const variant = ["fast","balanced","detail"].includes(req.body.variant) ? req.body.variant : (["fast","balanced","detail"].includes(process.env.PHOTOGA_DEFAULT_VARIANT) ? process.env.PHOTOGA_DEFAULT_VARIANT : "balanced");
+    const image = await generateCloudflareImage(prompt, variant);
     const balance = await creditBalance(req);
     reserved = false;
-    return res.json({image,provider:"photoGA",model:"@cf/black-forest-labs/flux-1-schnell",credits:balance.balance,charged:10});
+    return res.json({image,provider:"photoGA",model:process.env.PHOTOGA_MODEL || "@cf/black-forest-labs/flux-1-schnell",variant,credits:balance.balance,charged:10});
   } catch(err) {
     if (reserved) await refundImageCredit(req);
     console.error("photoGA FLUX error:",err?.message || err);
