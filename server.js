@@ -19,8 +19,64 @@ app.use((req, res, next) => {
   next();
 });
 app.use((req, res, next) => { if (req.path === "/" || req.path.endsWith(".html")) res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate"); next(); });
-app.use(express.static("public", { etag: false, lastModified: false, maxAge: 0 }));
 app.set("trust proxy", 1);
+
+// CRAUDE LAB: acesso privado por código, sem cadastro ou e-mail.
+const labLoginHtml = `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow,noarchive"><title>Craude Lab — Acesso privado</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#10131b;color:#f4f5f7;font:16px system-ui}main{width:min(360px,calc(100% - 40px));padding:28px;border:1px solid #343b4b;border-radius:18px;background:#191f2b}h1{margin-top:0}p{color:#b9c1d0}input,button{box-sizing:border-box;width:100%;padding:14px;margin-top:12px;border-radius:10px;font:16px system-ui}input{border:1px solid #596477;background:#0f1420;color:white}button{border:0;background:#8da7ff;color:#10131b;font-weight:700}#msg{min-height:24px;color:#ff9b9b}</style><main><h1>Craude Lab</h1><p>Área privada de testes. Digite seu código de acesso.</p><form id="f"><input id="code" type="password" autocomplete="current-password" placeholder="Código de acesso" required><button>Entrar</button></form><p id="msg" role="status"></p></main><script>document.getElementById('f').addEventListener('submit',async e=>{e.preventDefault();const b=e.target.querySelector('button'),m=document.getElementById('msg');b.disabled=true;m.textContent='Verificando…';try{const r=await fetch('/lab/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:document.getElementById('code').value})});const d=await r.json();if(r.ok&&d.ok)location.replace('/');else m.textContent=d.error||'Não foi possível entrar.'}catch{m.textContent='Falha de conexão. Tente novamente.'}finally{b.disabled=false}});</script></html>`;
+const labAttempts = new Map();
+function labCookieToken(req) {
+ const raw = (req.headers.cookie || "").split(";").map(v => v.trim()).find(v => v.startsWith("craude_lab="))?.slice(10) || "";
+ const [issued, signature] = raw.split(".");
+ if (!/^\\d{10,13}$/.test(issued || "") || !signature) return false;
+ const age = Date.now() - Number(issued);
+ if (age < 0 || age > 12 * 60 * 60 * 1000) return false;
+ const key = process.env.LAB_ACCESS_CODE || "";
+ if (key.length < 16) return false;
+ const expected = crypto.createHmac("sha256", key).update("craude-lab-session:" + issued).digest("hex");
+ const a = Buffer.from(signature, "hex"), b = Buffer.from(expected, "hex");
+ return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+app.get("/lab/login", (_req, res) => { res.setHeader("Cache-Control", "no-store"); res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive"); res.type("html").send(labLoginHtml); });
+app.post("/lab/login", (req, res) => {
+ res.setHeader("Cache-Control", "no-store");
+ const key = process.env.LAB_ACCESS_CODE || "";
+ if (key.length < 16) return res.status(503).json({ error: "O acesso privado ainda não foi configurado no Render." });
+ const ip = String(req.ip || "unknown"), now = Date.now();
+ let state = labAttempts.get(ip) || { count: 0, since: now, blockedUntil: 0 };
+ if (state.blockedUntil > now) return res.status(429).json({ error: "Muitas tentativas. Acesso bloqueado temporariamente." });
+ if (now - state.since > 15 * 60 * 1000) state = { count: 0, since: now, blockedUntil: 0 };
+ const submitted = Buffer.from(String(req.body?.code || ""));
+ const expected = Buffer.from(key);
+ const valid = submitted.length === expected.length && crypto.timingSafeEqual(submitted, expected);
+ if (!valid) {
+  state.count += 1;
+  if (state.count >= 5) state.blockedUntil = now + 30 * 60 * 1000;
+  labAttempts.set(ip, state);
+  return res.status(state.blockedUntil ? 429 : 401).json({ error: state.blockedUntil ? "Cinco tentativas incorretas. Acesso bloqueado por 30 minutos." : "Código incorreto." });
+ }
+ labAttempts.delete(ip);
+ const issued = String(now);
+ const signature = crypto.createHmac("sha256", key).update("craude-lab-session:" + issued).digest("hex");
+ const secure = req.secure || req.headers["x-forwarded-proto"] === "https";
+ res.append("Set-Cookie", "craude_lab=" + issued + "." + signature + "; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200" + (secure ? "; Secure" : ""));
+ return res.json({ ok: true });
+});
+app.post("/lab/logout", (_req, res) => {
+ const secure = _req.secure || _req.headers["x-forwarded-proto"] === "https";
+ res.append("Set-Cookie", "craude_lab=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0" + (secure ? "; Secure" : ""));
+ return res.json({ ok: true });
+});
+app.use((req, res, next) => {
+ res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive");
+ res.setHeader("Cache-Control", "no-store");
+ if (req.path === "/lab/login" || req.path === "/lab/logout") return next();
+ if (!labCookieToken(req)) {
+  if (req.path.startsWith("/api/")) return res.status(401).json({ error: "Entre no Craude Lab para continuar." });
+  return res.redirect(302, "/lab/login");
+ }
+ next();
+});
+app.use(express.static("public", { etag: false, lastModified: false, maxAge: 0 }));
 const creditPool = process.env.DATABASE_URL ? new Pool({ connectionString: process.env.DATABASE_URL, max: 5, connectionTimeoutMillis: 7000 }) : null;
 let creditSchemaPromise;
 async function ensureCreditSchema() {
