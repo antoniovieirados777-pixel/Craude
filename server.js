@@ -373,7 +373,7 @@ app.post("/api/agents/chat", async (req,res) => {
 
 async function ensureAuthSchema(){
  await ensureCreditSchema();
- await creditPool.query("CREATE TABLE IF NOT EXISTS craude_users(id BIGSERIAL PRIMARY KEY,email TEXT NOT NULL UNIQUE,password_hash TEXT NOT NULL,password_salt TEXT NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()); CREATE TABLE IF NOT EXISTS craude_auth_sessions(token_hash TEXT PRIMARY KEY,user_id BIGINT NOT NULL REFERENCES craude_users(id) ON DELETE CASCADE,expires_at TIMESTAMPTZ NOT NULL);");
+ await creditPool.query("CREATE TABLE IF NOT EXISTS craude_users(id BIGSERIAL PRIMARY KEY,email TEXT NOT NULL UNIQUE,password_hash TEXT NOT NULL,password_salt TEXT NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()); CREATE TABLE IF NOT EXISTS craude_auth_sessions(token_hash TEXT PRIMARY KEY,user_id BIGINT NOT NULL REFERENCES craude_users(id) ON DELETE CASCADE,expires_at TIMESTAMPTZ NOT NULL); CREATE TABLE IF NOT EXISTS craude_auth_failures(email TEXT NOT NULL,ip_hash TEXT NOT NULL,failed_count INTEGER NOT NULL DEFAULT 0,window_started TIMESTAMPTZ NOT NULL DEFAULT NOW(),locked_until TIMESTAMPTZ,PRIMARY KEY(email,ip_hash));");
 }
 function authSetCookie(res,token,secure){res.append("Set-Cookie","craude_auth="+token+"; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000"+(secure?"; Secure":""));}
 const authLimit=new Map();
@@ -394,9 +394,19 @@ app.post("/api/auth/register",limitAuth,async(req,res)=>{try{
 app.post("/api/auth/login",limitAuth,async(req,res)=>{try{
  await ensureAuthSchema();
  const email=String(req.body.email||"").trim().toLowerCase(),password=String(req.body.password||"");
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254||password.length>128)return res.status(400).json({error:"Confira o e-mail e a senha de segurança."});
+ const ipHash=crypto.createHash("sha256").update(String(req.ip||"unknown")).digest("hex");
+ const lock=await creditPool.query("SELECT failed_count,window_started,locked_until FROM craude_auth_failures WHERE email=$1 AND ip_hash=$2",[email,ipHash]);
+ if(lock.rows[0]?.locked_until && new Date(lock.rows[0].locked_until)>new Date())return res.status(429).json({error:"Acesso temporariamente bloqueado por segurança. Tente novamente mais tarde."});
  const q=await creditPool.query("SELECT id,email,password_hash,password_salt FROM craude_users WHERE email=$1",[email]),u=q.rows[0];
  const candidate=crypto.scryptSync(password,u?.password_salt||"invalid-salt",64),expected=Buffer.from(u?.password_hash||"0".repeat(128),"hex");
- if(!u||candidate.length!==expected.length||!crypto.timingSafeEqual(candidate,expected))return res.status(401).json({error:"E-mail ou senha incorretos."});
+ if(!u||candidate.length!==expected.length||!crypto.timingSafeEqual(candidate,expected)){
+  await creditPool.query("INSERT INTO craude_auth_failures(email,ip_hash,failed_count,window_started,locked_until) VALUES($1,$2,1,NOW(),NULL) ON CONFLICT(email,ip_hash) DO UPDATE SET failed_count=CASE WHEN craude_auth_failures.window_started<NOW()-INTERVAL '15 minutes' THEN 1 ELSE craude_auth_failures.failed_count+1 END,window_started=CASE WHEN craude_auth_failures.window_started<NOW()-INTERVAL '15 minutes' THEN NOW() ELSE craude_auth_failures.window_started END,locked_until=CASE WHEN (CASE WHEN craude_auth_failures.window_started<NOW()-INTERVAL '15 minutes' THEN 1 ELSE craude_auth_failures.failed_count+1 END)>=5 THEN NOW()+INTERVAL '30 minutes' ELSE NULL END",[email,ipHash]);
+  const state=await creditPool.query("SELECT failed_count,locked_until FROM craude_auth_failures WHERE email=$1 AND ip_hash=$2",[email,ipHash]);
+  if(state.rows[0]?.locked_until)return res.status(429).json({error:"Muitas tentativas incorretas. Esta tentativa de acesso foi bloqueada por 30 minutos."});
+  return res.status(401).json({error:"E-mail ou senha de segurança incorretos."});
+ }
+ await creditPool.query("DELETE FROM craude_auth_failures WHERE email=$1 AND ip_hash=$2",[email,ipHash]);
  const token=crypto.randomBytes(32).toString("base64url");
  await creditPool.query("INSERT INTO craude_auth_sessions(token_hash,user_id,expires_at) VALUES($1,$2,NOW()+INTERVAL '30 days')",[crypto.createHash("sha256").update(token).digest("hex"),u.id]);
  authSetCookie(res,token,req.secure||req.headers["x-forwarded-proto"]==="https");
