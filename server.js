@@ -27,7 +27,7 @@ const labAttempts = new Map();
 function labCookieToken(req) {
  const raw = (req.headers.cookie || "").split(";").map(v => v.trim()).find(v => v.startsWith("craude_lab="))?.slice(10) || "";
  const [issued, signature] = raw.split(".");
- if (!/^\\d{10,13}$/.test(issued || "") || !signature) return false;
+ if (!/^\d{10,13}$/.test(issued || "") || !signature) return false;
  const age = Date.now() - Number(issued);
  if (age < 0 || age > 12 * 60 * 60 * 1000) return false;
  const key = process.env.LAB_ACCESS_CODE || "";
