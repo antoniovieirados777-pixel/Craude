@@ -35,6 +35,11 @@ function readCookie(header, name) { const part = (header || "").split(";").map(x
 app.use("/api", async (req, res, next) => {
  try {
   await ensureCreditSchema();
+  const authToken=readCookie(req.headers.cookie,"craude_auth");
+  if(/^[A-Za-z0-9_-]{40,80}$/.test(authToken)){
+   const auth=await creditPool.query("SELECT user_id FROM craude_auth_sessions WHERE token_hash=$1 AND expires_at>NOW()",[crypto.createHash("sha256").update(authToken).digest("hex")]);
+   if(auth.rows[0]){req.user={id:auth.rows[0].user_id};req.creditSessionHash=crypto.createHash("sha256").update("craude-user:"+req.user.id).digest("hex");await creditPool.query("INSERT INTO craude_credit_accounts(session_hash,account_type,provider_subject,balance) VALUES($1,'email',$2,40) ON CONFLICT(session_hash) DO NOTHING",[req.creditSessionHash,String(req.user.id)]);req.creditReady=true;return next();}
+  }
   let token = readCookie(req.headers.cookie, "craude_guest");
   if (!/^[A-Za-z0-9_-]{40,80}$/.test(token)) { token = crypto.randomBytes(32).toString("base64url"); const secure = req.secure || req.headers["x-forwarded-proto"] === "https"; res.append("Set-Cookie", "craude_guest=" + token + "; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000" + (secure ? "; Secure" : "")); }
   req.creditSessionHash = crypto.createHash("sha256").update(token).digest("hex");
