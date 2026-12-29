@@ -257,6 +257,21 @@ form :user-invalid:focus{box-shadow:0 0 0 3px rgba(255,77,95,.28)!important}
    <button id="accountSubmit" type="submit">Entrar</button>
   </form>
   <button id="accountMode" type="button" class="account-provider">Criar uma conta</button>
+  <button id="forgotPasswordOpen" type="button" class="account-provider" style="background:transparent;border-color:transparent;color:#70e7ef;text-decoration:underline">Esqueceu a senha? Clique aqui.</button>
+  <section id="passwordRecovery" hidden style="margin-top:14px;padding:14px;border:1px solid #38506f;border-radius:14px;background:#0b1424">
+   <h3 style="margin:0 0 8px">Recuperar senha</h3>
+   <p id="recoveryMessage">Digite seu e-mail para receber um código de 6 dígitos.</p>
+   <form id="recoveryRequestForm" style="display:grid;gap:10px">
+    <label for="recoveryEmail">E-mail da conta</label><input id="recoveryEmail" type="email" maxlength="254" required>
+    <button id="recoverySend" type="submit" class="account-provider">Enviar código por e-mail</button>
+   </form>
+   <form id="recoveryResetForm" hidden style="display:grid;gap:10px;margin-top:12px">
+    <label for="recoveryCode">Código recebido (6 dígitos)</label><input id="recoveryCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required>
+    <label for="recoveryNewPassword">Nova senha (12 caracteres ou mais)</label><input id="recoveryNewPassword" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
+    <button id="recoveryConfirm" type="submit" class="account-provider">Confirmar código e trocar senha</button>
+   </form>
+   <button id="recoveryBack" type="button" class="account-provider">Voltar para entrar</button>
+  </section>
   <button id="profileOpen" type="button" class="account-provider">Personalizar nome e avatar</button>
   <p id="accountSetupNote" role="status">Cadastro próprio por e-mail e senha. Senhas são protegidas no servidor; recuperação por e-mail ainda não está disponível.</p>
  </div>
@@ -431,6 +446,52 @@ accountForm?.addEventListener('submit',async e=>{
   accountModal.classList.remove('open');await refreshCredits();
  }catch(err){accountNote.textContent=err.message||'Falha ao conectar.';}
  finally{submit.disabled=false;submit.textContent=accountMode==='login'?'Entrar':'Criar conta';}
+});
+
+
+const recoveryPanel=document.getElementById('passwordRecovery');
+document.getElementById('forgotPasswordOpen')?.addEventListener('click',()=>{
+ recoveryPanel.hidden=false;
+ document.getElementById('accountForm').hidden=true;
+ document.getElementById('accountMode').hidden=true;
+ document.getElementById('profileOpen').hidden=true;
+ document.getElementById('forgotPasswordOpen').hidden=true;
+ document.getElementById('recoveryEmail').value=document.getElementById('accountEmail').value.trim();
+ document.getElementById('recoveryMessage').textContent='Digite seu e-mail para receber um código de 6 dígitos.';
+});
+document.getElementById('recoveryBack')?.addEventListener('click',()=>{
+ recoveryPanel.hidden=true;
+ document.getElementById('recoveryResetForm').hidden=true;
+ document.getElementById('recoveryRequestForm').hidden=false;
+ document.getElementById('accountForm').hidden=false;
+ document.getElementById('accountMode').hidden=false;
+ document.getElementById('profileOpen').hidden=false;
+ document.getElementById('forgotPasswordOpen').hidden=false;
+});
+document.getElementById('recoveryRequestForm')?.addEventListener('submit',async e=>{
+ e.preventDefault();const email=document.getElementById('recoveryEmail').value.trim().toLowerCase();
+ const btn=document.getElementById('recoverySend'),msg=document.getElementById('recoveryMessage');
+ btn.disabled=true;btn.textContent='Enviando…';msg.textContent='Solicitando o código…';
+ try{
+  const r=await fetch('/api/auth/forgot-password',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({email})});
+  const d=await r.json();if(!r.ok)throw new Error(d.error||'Não foi possível enviar o código.');
+  msg.textContent=d.message||'Se existir uma conta com esse e-mail, enviaremos um código. Confira o spam.';
+  document.getElementById('recoveryResetForm').hidden=false;
+ }catch(err){msg.textContent=err.message;}
+ finally{btn.disabled=false;btn.textContent='Enviar código por e-mail';}
+});
+document.getElementById('recoveryResetForm')?.addEventListener('submit',async e=>{
+ e.preventDefault();const btn=document.getElementById('recoveryConfirm'),msg=document.getElementById('recoveryMessage');
+ btn.disabled=true;btn.textContent='Verificando…';
+ try{
+  const r=await fetch('/api/auth/reset-password',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({email:document.getElementById('recoveryEmail').value.trim().toLowerCase(),code:document.getElementById('recoveryCode').value.trim(),password:document.getElementById('recoveryNewPassword').value})});
+  const d=await r.json();if(!r.ok)throw new Error(d.error||'Não foi possível trocar a senha.');
+  msg.textContent=d.message||'Senha alterada. Entre novamente.';
+  document.getElementById('recoveryRequestForm').hidden=true;
+  document.getElementById('recoveryResetForm').hidden=true;
+  document.getElementById('recoveryBack').textContent='Voltar para entrar';
+ }catch(err){msg.textContent=err.message;}
+ finally{btn.disabled=false;btn.textContent='Confirmar código e trocar senha';}
 });
 
 document.getElementById('accountOpen')?.addEventListener('click',()=>accountModal.classList.add('open'));
