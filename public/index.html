@@ -251,7 +251,7 @@ form :user-invalid:focus{box-shadow:0 0 0 3px rgba(255,77,95,.28)!important}
   <div class="account-policy"><strong>Novo sistema de conta</strong><br>Cadastro com e-mail e senha. Suas credenciais devem ser privadas. Créditos e progresso serão associados à conta quando a autenticação estiver ativa.</div>
   <form id="accountForm" style="display:grid;gap:12px">
    <label for="accountEmail">E-mail</label>
-   <input id="accountEmail" type="email" autocomplete="email" maxlength="254" required>
+   <input id="accountEmail" type="email" autocomplete="username" maxlength="254" required>
    <label for="accountPassword">Senha</label>
    <input id="accountPassword" type="password" autocomplete="current-password" minlength="12" maxlength="128" required>
    <button id="accountSubmit" type="submit">Entrar</button>
@@ -333,8 +333,16 @@ document.getElementById('photoGAForm').addEventListener('submit',async e=>{
  finally{btn.disabled=false;}
 });
 async function refreshPhotoGAStatus(){
- try{const r=await fetch(`${API_BASE}/api/photoga/status`);const d=await r.json();document.getElementById('photoGAStatus').textContent=d.configured?'Chaves Cloudflare encontradas. Faça um teste para confirmar a geração.':'Faltam CLOUDFLARE_ACCOUNT_ID e/ou CLOUDFLARE_API_TOKEN no Environment do Render.';}
- catch{document.getElementById('photoGAStatus').textContent='Não foi possível verificar a conexão da photoGA.';}
+ try{
+  const r=await fetch(`${API_BASE}/api/photoga/status`);
+  const d=await r.json();
+  const status=document.getElementById('photoGAStatus');
+  status.textContent=d.invalidAccountId
+   ? 'PhotoGA desconectada: CLOUDFLARE_ACCOUNT_ID está em formato inválido. O responsável precisa colocar o Account ID verdadeiro da Cloudflare (32 caracteres hexadecimais) no Render. Não coloque a API Token nesse campo.'
+   : d.configured
+    ? 'Configuração encontrada. A geração ainda precisa passar por um teste real.'
+    : 'Faltam CLOUDFLARE_ACCOUNT_ID e/ou CLOUDFLARE_API_TOKEN no Environment do Render.';
+ }catch{document.getElementById('photoGAStatus').textContent='Não foi possível verificar a conexão da photoGA.';}
 }
 refreshPhotoGAStatus();
 form.addEventListener('submit',e=>{e.preventDefault();submit()});document.querySelectorAll('[data-prompt]').forEach(b=>b.addEventListener('click',()=>submit(b.dataset.prompt)));
