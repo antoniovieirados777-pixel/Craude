@@ -218,6 +218,14 @@ async function generateCloudflareImage(prompt, variant = "balanced") {
   const missingConfig = [];
   if (!accountId) missingConfig.push("CLOUDFLARE_ACCOUNT_ID");
   if (!apiToken) missingConfig.push("CLOUDFLARE_API_TOKEN");
+  // Cloudflare Account ID is a 32-character hexadecimal identifier, not an API token.
+  const validAccountId = /^[a-f0-9]{32}$/i.test(accountId);
+  if (accountId && !validAccountId) {
+    console.error("photoGA configuration error: CLOUDFLARE_ACCOUNT_ID has an invalid format.");
+    const error = new Error("O ID da conta Cloudflare está inválido. Peça ao responsável para conferir CLOUDFLARE_ACCOUNT_ID no Render; não cole o token nesse campo.");
+    error.status = 503;
+    throw error;
+  }
   if (missingConfig.length) {
     console.error("photoGA configuration missing:", missingConfig.join(", "));
     const error = new Error("Configuração incompleta da photoGA. Verifique no Render: " + missingConfig.join(", ") + ".");
@@ -260,9 +268,11 @@ async function generateCloudflareImage(prompt, variant = "balanced") {
 
 app.get("/api/photoga/status", (_req,res) => {
   const missing = [];
-  if (!(process.env.CLOUDFLARE_ACCOUNT_ID || "").trim()) missing.push("CLOUDFLARE_ACCOUNT_ID");
+  const accountId = (process.env.CLOUDFLARE_ACCOUNT_ID || "").trim();
+  if (!accountId) missing.push("CLOUDFLARE_ACCOUNT_ID");
   if (!(process.env.CLOUDFLARE_API_TOKEN || "").trim()) missing.push("CLOUDFLARE_API_TOKEN");
-  res.json({configured:missing.length === 0,missing,name:"photoGA",model:process.env.PHOTOGA_MODEL || "@cf/black-forest-labs/flux-1-schnell",variants:["fast","balanced","detail"],defaultVariant:process.env.PHOTOGA_DEFAULT_VARIANT || "balanced"});
+  const invalidAccountId = !!accountId && !/^[a-f0-9]{32}$/i.test(accountId);
+  res.json({configured:missing.length === 0 && !invalidAccountId,missing,invalidAccountId,name:"photoGA",model:process.env.PHOTOGA_MODEL || "@cf/black-forest-labs/flux-1-schnell",variants:["fast","balanced","detail"],defaultVariant:process.env.PHOTOGA_DEFAULT_VARIANT || "balanced"});
 });
 app.post("/api/photoga/generate", async (req,res) => {
   let reserved = false;
