@@ -257,7 +257,25 @@ form :user-invalid:focus{box-shadow:0 0 0 3px rgba(255,77,95,.28)!important}
    <button id="accountSubmit" type="submit">Entrar</button>
   </form>
   <button id="accountMode" type="button" class="account-provider">Criar uma conta</button>
+  <button id="profileOpen" type="button" class="account-provider">Personalizar nome e avatar</button>
   <p id="accountSetupNote" role="status">Cadastro próprio por e-mail e senha. Senhas são protegidas no servidor; recuperação por e-mail ainda não está disponível.</p>
+ </div>
+</div>
+<div class="account-modal" id="profileModal" role="dialog" aria-modal="true" aria-labelledby="profileTitle">
+ <div class="account-dialog">
+  <button class="account-close" id="profileClose" type="button" aria-label="Fechar">×</button>
+  <h2 id="profileTitle">Personalizar jogador</h2>
+  <p>Escolha como seu nome e avatar aparecem no CRAude.</p>
+  <form id="profileForm" style="display:grid;gap:12px">
+   <label for="profileName">Nome de exibição</label>
+   <input id="profileName" maxlength="20" minlength="2" required placeholder="Seu nome no CRAude">
+   <label for="profileAvatar">Avatar</label>
+   <select id="profileAvatar" style="padding:12px;background:#080f1d;border:1px solid #38506f;border-radius:12px;color:#eff5ff">
+    <option>🤖</option><option>😎</option><option>🐱</option><option>🐼</option><option>🦊</option><option>🐸</option><option>🐵</option><option>🚀</option><option>⭐</option><option>🎮</option><option>🐲</option><option>🦁</option>
+   </select>
+   <button id="profileSave" type="submit">Salvar perfil</button>
+  </form>
+  <p id="profileStatus" role="status">Entre na sua conta para salvar seu perfil.</p>
  </div>
 </div>
 <script>
@@ -297,7 +315,8 @@ const chatMessages={openai:null,grok:null,gemini:null,claude:messages.innerHTML}
 const assistantWallpapers={openai:'radial-gradient(ellipse at 12% 5%,rgba(37,99,235,.82),transparent 58%),linear-gradient(135deg,#06152d,#123d72)',grok:'radial-gradient(ellipse at 50% 8%,rgba(120,120,120,.16),transparent 55%),linear-gradient(135deg,#050505,#111111)',gemini:'radial-gradient(ellipse at 15% 8%,rgba(34,197,94,.72),transparent 58%),linear-gradient(135deg,#041b12,#126044)',claude:'radial-gradient(ellipse at 15% 5%,rgba(249,115,22,.72),transparent 58%),radial-gradient(ellipse at 90% 85%,rgba(251,146,60,.25),transparent 48%),linear-gradient(135deg,#080d19,#4a210d)'};function applyAssistantWallpaper(){const bg=assistantWallpapers[provider.value]||assistantWallpapers.claude;document.documentElement.style.setProperty('--assistant-wallpaper',bg);document.documentElement.style.background=bg;document.body.style.setProperty('background',bg,'important');document.body.style.setProperty('background-image',bg,'important');document.body.style.backgroundAttachment='fixed';document.body.dataset.assistant=provider.value;}function updateChatIdentity(){applyAssistantWallpaper();const name=provider.options[provider.selectedIndex].text;document.getElementById('chatTitle').textContent='Conversa atual: '+name;const identity=document.getElementById('assistantIdentity');identity.className='assistant-identity '+provider.value;const details={openai:['OpenIO','Programação e ajuda geral'],grok:['Groc','Criatividade • ideias e brainstorming'],gemini:['Gemino','Explicações • brilho inteligente'],claude:['CRAude','Assistente principal • projetos e tutoriais']};identity.querySelector('b').textContent=details[provider.value][0];identity.querySelector('small').textContent=details[provider.value][1];providerHint.textContent='Você está no chat '+name+'. Este chat tem seu próprio histórico, separado dos outros.';}
 updateChatIdentity();
 provider.addEventListener('change',()=>{chatMessages[activeProvider]=messages.innerHTML;activeProvider=provider.value;document.querySelectorAll('[data-provider]').forEach(b=>b.classList.toggle('active',b.dataset.provider===activeProvider));history=chatHistories[activeProvider];messages.innerHTML=chatMessages[activeProvider]||'';if(!messages.innerHTML){bubble('Olá! Eu sou '+provider.options[provider.selectedIndex].text+'. Qual é a missão?','assistant',provider.options[provider.selectedIndex].text.toUpperCase());chatMessages[activeProvider]=messages.innerHTML;}updateChatIdentity();notice.textContent='Chat selecionado: '+provider.options[provider.selectedIndex].text+'.';messages.scrollTop=messages.scrollHeight;});
-async function refreshCredits(){try{const r=await fetch(`${API_BASE}/api/credits`,{credentials:'same-origin'});const d=await r.json();if(!r.ok)throw Error();document.getElementById('creditBalance').textContent=String(d.balance);document.getElementById('accountLabel').textContent='Visitante';document.getElementById('accountSetupNote').textContent='Sessão de visitante: '+d.balance+' créditos. Cada imagem gerada com sucesso custa 10 créditos. Conta CRAUDE por e-mail e senha.';}catch{document.getElementById('creditBalance').textContent='Indisponível';}}
+async function loadAccountProfile(){try{const r=await fetch(`${API_BASE}/api/auth/me`,{credentials:'same-origin'});const d=await r.json();const label=document.getElementById('accountLabel');const avatar=document.querySelector('#accountOpen .account-avatar');if(d.authenticated&&d.user){label.textContent=d.user.displayName||'Visitante';if(avatar)avatar.textContent=d.user.avatar||'🤖';document.getElementById('accountSetupNote').textContent='Conta conectada. Seu perfil e seus créditos ficam salvos.';}else{label.textContent='Visitante';if(avatar)avatar.textContent='C';}}catch{}}
+async function refreshCredits(){try{const r=await fetch(`${API_BASE}/api/credits`,{credentials:'same-origin'});const d=await r.json();if(!r.ok)throw Error();document.getElementById('creditBalance').textContent=String(d.balance);await loadAccountProfile();}catch{document.getElementById('creditBalance').textContent='Indisponível';}}
 refreshCredits();
 restoreProgress();
 document.querySelectorAll('[data-provider]').forEach(b=>b.addEventListener('click',()=>{provider.value=b.dataset.provider;provider.dispatchEvent(new Event('change'));}));
@@ -327,7 +346,7 @@ document.getElementById('photoGAForm').addEventListener('submit',async e=>{
   const r=await fetch(`${API_BASE}/api/photoga/generate`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,variant:document.getElementById("photoGAVariant").value})});
   const data=await r.json();if(!r.ok)throw new Error(data.error||'Falha ao gerar imagem.');
   if(!data.image||typeof data.image!=='string'||!data.image.startsWith('data:image/'))throw new Error('O FLUX não retornou uma imagem válida.');
-  const img=document.createElement('img');img.src=data.image;img.alt='Imagem criada pela photoGA';img.loading='lazy';img.style.cssText='display:block;width:100%;height:auto;border-radius:14px;border:1px solid var(--line)';result.appendChild(img);
+  const img=document.createElement('img');img.src=data.image;img.alt='Imagem criada pela photoGA';img.loading='lazy';img.style.cssText='display:block;width:100%;height:auto;border-radius:14px;border:1px solid var(--line)';result.appendChild(img);const save=document.createElement('a');save.href=data.image;save.download='photoga-'+Date.now()+'.jpg';save.textContent='Salvar imagem';save.style.cssText='display:inline-block;margin-top:10px;padding:10px 14px;border-radius:10px;background:#243653;color:#eff5ff;text-decoration:none;font-weight:800';result.appendChild(save);
   await refreshCredits();status.textContent='Imagem criada pela photoGA • variante '+(data.variant||'balanced')+' • 10 créditos utilizados.';
  }catch(err){await refreshCredits();status.textContent='Não foi possível gerar: '+err.message;}
  finally{btn.disabled=false;}
@@ -407,8 +426,7 @@ accountForm?.addEventListener('submit',async e=>{
   const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({email,password})});
   const data=await response.json();
   if(!response.ok)throw new Error(data.error||'Não foi possível autenticar.');
-  accountNote.textContent=accountMode==='signup'?'Conta criada com sucesso. A recuperação por e-mail ainda não está disponível.':'Login realizado com sucesso.';
-  document.getElementById('accountLabel').textContent=data.user?.email||email;
+  accountNote.textContent=accountMode==='signup'?'Conta criada com sucesso! Você recebeu 5.000 C.':'Login realizado com sucesso.';
   accountModal.classList.remove('open');await refreshCredits();
  }catch(err){accountNote.textContent=err.message||'Falha ao conectar.';}
  finally{submit.disabled=false;submit.textContent=accountMode==='login'?'Entrar':'Criar conta';}
@@ -417,4 +435,9 @@ accountForm?.addEventListener('submit',async e=>{
 document.getElementById('accountOpen')?.addEventListener('click',()=>accountModal.classList.add('open'));
 document.getElementById('accountClose')?.addEventListener('click',()=>accountModal.classList.remove('open'));
 accountModal?.addEventListener('click',e=>{if(e.target===accountModal)accountModal.classList.remove('open')});
+const profileModal=document.getElementById('profileModal');
+document.getElementById('profileOpen')?.addEventListener('click',async()=>{try{const r=await fetch(`${API_BASE}/api/profile`,{credentials:'same-origin'});const d=await r.json();if(!r.ok)throw new Error(d.error||'Entre na sua conta primeiro.');document.getElementById('profileName').value=d.profile?.displayName||'Visitante';document.getElementById('profileAvatar').value=d.profile?.avatar||'🤖';document.getElementById('profileStatus').textContent='Perfil carregado. Faça suas alterações.';accountModal.classList.remove('open');profileModal.classList.add('open');}catch(e){accountNote.textContent=e.message||'Entre na sua conta para personalizar o perfil.';}});
+document.getElementById('profileClose')?.addEventListener('click',()=>profileModal.classList.remove('open'));
+profileModal?.addEventListener('click',e=>{if(e.target===profileModal)profileModal.classList.remove('open')});
+document.getElementById('profileForm')?.addEventListener('submit',async e=>{e.preventDefault();const button=document.getElementById('profileSave');button.disabled=true;try{const r=await fetch(`${API_BASE}/api/profile`,{method:'PATCH',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({displayName:document.getElementById('profileName').value,avatar:document.getElementById('profileAvatar').value})});const d=await r.json();if(!r.ok)throw new Error(d.error||'Não foi possível salvar.');document.getElementById('accountLabel').textContent=d.profile.displayName;document.querySelector('#accountOpen .account-avatar').textContent=d.profile.avatar;document.getElementById('profileStatus').textContent='Perfil salvo com sucesso!';profileModal.classList.remove('open');}catch(err){document.getElementById('profileStatus').textContent=err.message;}finally{button.disabled=false;}});
 </script></body></html>
