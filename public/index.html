@@ -229,7 +229,7 @@ html,body{max-width:100%;overflow-x:hidden;overscroll-behavior-y:none}
    <button id="accountSubmit" type="submit">Entrar</button>
   </form>
   <button id="accountMode" type="button" class="account-provider">Criar uma conta</button>
-  <p id="accountSetupNote" role="status">Google e Apple foram removidos desta tela. A ativação do novo login depende da implantação das rotas seguras no servidor.</p>
+  <p id="accountSetupNote" role="status">Cadastro próprio por e-mail e senha. Senhas são protegidas no servidor; recuperação por e-mail ainda não está disponível.</p>
  </div>
 </div>
 <script>
@@ -269,7 +269,7 @@ const chatMessages={openai:null,grok:null,gemini:null,claude:messages.innerHTML}
 const assistantWallpapers={openai:'radial-gradient(ellipse at 12% 5%,rgba(37,99,235,.82),transparent 58%),linear-gradient(135deg,#06152d,#123d72)',grok:'radial-gradient(ellipse at 50% 8%,rgba(120,120,120,.16),transparent 55%),linear-gradient(135deg,#050505,#111111)',gemini:'radial-gradient(ellipse at 15% 8%,rgba(34,197,94,.72),transparent 58%),linear-gradient(135deg,#041b12,#126044)',claude:'radial-gradient(ellipse at 15% 5%,rgba(249,115,22,.72),transparent 58%),radial-gradient(ellipse at 90% 85%,rgba(251,146,60,.25),transparent 48%),linear-gradient(135deg,#080d19,#4a210d)'};function applyAssistantWallpaper(){const bg=assistantWallpapers[provider.value]||assistantWallpapers.claude;document.documentElement.style.setProperty('--assistant-wallpaper',bg);document.documentElement.style.background=bg;document.body.style.setProperty('background',bg,'important');document.body.style.setProperty('background-image',bg,'important');document.body.style.backgroundAttachment='fixed';document.body.dataset.assistant=provider.value;}function updateChatIdentity(){applyAssistantWallpaper();const name=provider.options[provider.selectedIndex].text;document.getElementById('chatTitle').textContent='Conversa atual: '+name;const identity=document.getElementById('assistantIdentity');identity.className='assistant-identity '+provider.value;const details={openai:['OpenIO','Programação e ajuda geral'],grok:['Groc','Criatividade • ideias e brainstorming'],gemini:['Gemino','Explicações • brilho inteligente'],claude:['CRAude','Assistente principal • projetos e tutoriais']};identity.querySelector('b').textContent=details[provider.value][0];identity.querySelector('small').textContent=details[provider.value][1];providerHint.textContent='Você está no chat '+name+'. Este chat tem seu próprio histórico, separado dos outros.';}
 updateChatIdentity();
 provider.addEventListener('change',()=>{chatMessages[activeProvider]=messages.innerHTML;activeProvider=provider.value;document.querySelectorAll('[data-provider]').forEach(b=>b.classList.toggle('active',b.dataset.provider===activeProvider));history=chatHistories[activeProvider];messages.innerHTML=chatMessages[activeProvider]||'';if(!messages.innerHTML){bubble('Olá! Eu sou '+provider.options[provider.selectedIndex].text+'. Qual é a missão?','assistant',provider.options[provider.selectedIndex].text.toUpperCase());chatMessages[activeProvider]=messages.innerHTML;}updateChatIdentity();notice.textContent='Chat selecionado: '+provider.options[provider.selectedIndex].text+'.';messages.scrollTop=messages.scrollHeight;});
-async function refreshCredits(){try{const r=await fetch(`${API_BASE}/api/credits`,{credentials:'same-origin'});const d=await r.json();if(!r.ok)throw Error();document.getElementById('creditBalance').textContent=String(d.balance);document.getElementById('accountLabel').textContent='Visitante';document.getElementById('accountSetupNote').textContent='Sessão de visitante: '+d.balance+' créditos. Cada imagem gerada com sucesso custa 10 créditos. Login Google/Apple ainda não foi ativado.';}catch{document.getElementById('creditBalance').textContent='Indisponível';}}
+async function refreshCredits(){try{const r=await fetch(`${API_BASE}/api/credits`,{credentials:'same-origin'});const d=await r.json();if(!r.ok)throw Error();document.getElementById('creditBalance').textContent=String(d.balance);document.getElementById('accountLabel').textContent='Visitante';document.getElementById('accountSetupNote').textContent='Sessão de visitante: '+d.balance+' créditos. Cada imagem gerada com sucesso custa 10 créditos. Conta CRAUDE por e-mail e senha.';}catch{document.getElementById('creditBalance').textContent='Indisponível';}}
 refreshCredits();
 restoreProgress();
 document.querySelectorAll('[data-provider]').forEach(b=>b.addEventListener('click',()=>{provider.value=b.dataset.provider;provider.dispatchEvent(new Event('change'));}));
@@ -360,7 +360,23 @@ const accountForm=document.getElementById('accountForm');
 const accountModeButton=document.getElementById('accountMode');
 const accountNote=document.getElementById('accountSetupNote');
 accountModeButton?.addEventListener('click',()=>{accountMode=accountMode==='login'?'signup':'login';document.getElementById('accountSubmit').textContent=accountMode==='login'?'Entrar':'Criar conta';document.getElementById('accountPassword').autocomplete=accountMode==='login'?'current-password':'new-password';accountModeButton.textContent=accountMode==='login'?'Criar uma conta':'Já tenho uma conta — entrar';});
-accountForm?.addEventListener('submit',async e=>{e.preventDefault();accountNote.textContent='O novo sistema de autenticação ainda está sendo conectado ao servidor. Nenhuma senha foi enviada.';});
+accountForm?.addEventListener('submit',async e=>{
+ e.preventDefault();
+ const email=document.getElementById('accountEmail').value.trim();
+ const password=document.getElementById('accountPassword').value;
+ const submit=document.getElementById('accountSubmit');
+ submit.disabled=true;submit.textContent='Aguarde…';accountNote.textContent='Conectando à sua conta CRAUDE…';
+ try{
+  const endpoint=accountMode==='signup'?'/api/auth/register':'/api/auth/login';
+  const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({email,password})});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||'Não foi possível autenticar.');
+  accountNote.textContent=accountMode==='signup'?'Conta criada com sucesso. A recuperação por e-mail ainda não está disponível.':'Login realizado com sucesso.';
+  document.getElementById('accountLabel').textContent=data.user?.email||email;
+  accountModal.classList.remove('open');await refreshCredits();
+ }catch(err){accountNote.textContent=err.message||'Falha ao conectar.';}
+ finally{submit.disabled=false;submit.textContent=accountMode==='login'?'Entrar':'Criar conta';}
+});
 
 document.getElementById('accountOpen')?.addEventListener('click',()=>accountModal.classList.add('open'));
 document.getElementById('accountClose')?.addEventListener('click',()=>accountModal.classList.remove('open'));
