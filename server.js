@@ -414,6 +414,55 @@ app.post("/api/auth/login",limitAuth,async(req,res)=>{try{
  authSetCookie(res,token,req.secure||req.headers["x-forwarded-proto"]==="https");
  return res.json({authenticated:true,user:{email:u.email}});
  }catch(e){console.error("Auth login:",e.message);return res.status(503).json({error:"Não foi possível entrar agora."});}});
+
+async function ensurePasswordResetSchema(){
+ await ensureAuthSchema();
+ await creditPool.query("CREATE TABLE IF NOT EXISTS craude_password_resets(email TEXT PRIMARY KEY,code_hash TEXT NOT NULL,expires_at TIMESTAMPTZ NOT NULL,attempts INTEGER NOT NULL DEFAULT 0,last_sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW());");
+}
+app.post("/api/auth/forgot-password",limitAuth,async(req,res)=>{
+ try{
+  await ensurePasswordResetSchema();
+  const email=String(req.body.email||"").trim().toLowerCase();
+  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||email.length>254)return res.status(400).json({error:"Informe um e-mail válido."});
+  const user=await creditPool.query("SELECT id FROM craude_users WHERE email=$1",[email]);
+  if(!user.rowCount)return res.json({sent:true,message:"Se existir uma conta com esse e-mail, enviaremos um código."});
+  const apiKey=(process.env.RESEND_API_KEY||"").trim();
+  const from=(process.env.RESEND_FROM_EMAIL||"").trim();
+  if(!apiKey||!from)return res.status(503).json({error:"O envio de e-mail ainda não está configurado. O responsável precisa configurar RESEND_API_KEY e RESEND_FROM_EMAIL no Render."});
+  const previous=await creditPool.query("SELECT last_sent_at FROM craude_password_resets WHERE email=$1",[email]);
+  if(previous.rows[0]&&Date.now()-new Date(previous.rows[0].last_sent_at).getTime()<60000)return res.status(429).json({error:"Aguarde 1 minuto antes de pedir outro código."});
+  const code=String(crypto.randomInt(0,1000000)).padStart(6,"0");
+  const codeHash=crypto.createHash("sha256").update(email+":"+code+":"+apiKey).digest("hex");
+  await creditPool.query("INSERT INTO craude_password_resets(email,code_hash,expires_at,attempts,last_sent_at) VALUES($1,$2,NOW()+INTERVAL '10 minutes',0,NOW()) ON CONFLICT(email) DO UPDATE SET code_hash=EXCLUDED.code_hash,expires_at=EXCLUDED.expires_at,attempts=0,last_sent_at=NOW()",[email,codeHash]);
+  const mail=await fetch("https://api.resend.com/emails",{method:"POST",headers:{"Authorization":"Bearer "+apiKey,"Content-Type":"application/json"},body:JSON.stringify({from,to:[email],subject:"Código para recuperar sua senha do CRAude",html:"<div style='font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:24px;color:#172033'><h2>Recuperação de senha CRAude</h2><p>Use este código para criar uma nova senha:</p><p style='font-size:32px;font-weight:800;letter-spacing:8px;padding:16px;background:#eef3fa;border-radius:12px;text-align:center'>"+code+"</p><p>O código expira em 10 minutos. Se você não pediu a recuperação, ignore este e-mail.</p></div>"})});
+  const mailData=await mail.json().catch(()=>({}));
+  if(!mail.ok){console.error("Password reset email failed:",mail.status,mailData.message||"provider error");return res.status(502).json({error:"Não foi possível enviar o e-mail agora. Confira o serviço de e-mail configurado."});}
+  return res.json({sent:true,message:"Se existir uma conta com esse e-mail, enviaremos um código. Confira também o spam."});
+ }catch(e){console.error("Forgot password:",e.message);return res.status(503).json({error:"Não foi possível iniciar a recuperação agora."});}
+});
+app.post("/api/auth/reset-password",limitAuth,async(req,res)=>{
+ try{
+  await ensurePasswordResetSchema();
+  const email=String(req.body.email||"").trim().toLowerCase(),code=String(req.body.code||"").trim(),password=String(req.body.password||"");
+  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||!/^\\d{6}$/.test(code))return res.status(400).json({error:"Confira o e-mail e o código de 6 dígitos."});
+  if(password.length<12||password.length>128)return res.status(400).json({error:"A nova senha deve ter entre 12 e 128 caracteres."});
+  const reset=await creditPool.query("SELECT code_hash,expires_at,attempts FROM craude_password_resets WHERE email=$1",[email]);
+  if(!reset.rowCount||new Date(reset.rows[0].expires_at)<new Date()||reset.rows[0].attempts>=5)return res.status(400).json({error:"Código inválido ou expirado. Solicite outro código."});
+  const expected=reset.rows[0].code_hash,actual=crypto.createHash("sha256").update(email+":"+code+":"+(process.env.RESEND_API_KEY||"")).digest("hex");
+  if(!crypto.timingSafeEqual(Buffer.from(expected,"hex"),Buffer.from(actual,"hex"))){
+   await creditPool.query("UPDATE craude_password_resets SET attempts=attempts+1 WHERE email=$1",[email]);
+   return res.status(400).json({error:"Código incorreto. Confira o e-mail e tente novamente."});
+  }
+  const salt=crypto.randomBytes(16).toString("hex"),hash=crypto.scryptSync(password,salt,64).toString("hex");
+  const user=await creditPool.query("UPDATE craude_users SET password_hash=$1,password_salt=$2 WHERE email=$3 RETURNING id",[hash,salt,email]);
+  if(!user.rowCount)return res.status(400).json({error:"Não foi possível localizar essa conta."});
+  await creditPool.query("DELETE FROM craude_auth_sessions WHERE user_id=$1",[user.rows[0].id]);
+  await creditPool.query("DELETE FROM craude_password_resets WHERE email=$1",[email]);
+  res.append("Set-Cookie","craude_auth=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"+((req.secure||req.headers["x-forwarded-proto"]==="https")?"; Secure":""));
+  return res.json({reset:true,message:"Senha alterada. Entre novamente com sua nova senha."});
+ }catch(e){console.error("Reset password:",e.message);return res.status(503).json({error:"Não foi possível alterar a senha agora."});}
+});
+
 app.get("/api/auth/me",async(req,res)=>{try{await ensureAuthSchema();const token=readCookie(req.headers.cookie,"craude_auth");if(!/^[A-Za-z0-9_-]{40,80}$/.test(token))return res.json({authenticated:false});const q=await creditPool.query("SELECT u.email,u.display_name AS \"displayName\",u.avatar FROM craude_auth_sessions s JOIN craude_users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>NOW()",[crypto.createHash("sha256").update(token).digest("hex")]);return res.json({authenticated:!!q.rows[0],user:q.rows[0]||null});}catch{return res.status(503).json({error:"Autenticação indisponível."});}});
 app.get("/api/profile",async(req,res)=>{try{await ensureAuthSchema();if(!req.user)return res.status(401).json({error:"Entre na sua conta para personalizar o perfil."});const q=await creditPool.query("SELECT email,display_name AS \"displayName\",avatar FROM craude_users WHERE id=$1",[req.user.id]);return res.json({profile:q.rows[0]||null});}catch(e){console.error("Profile read:",e.message);return res.status(503).json({error:"Não foi possível carregar o perfil."});}});
 app.patch("/api/profile",async(req,res)=>{try{await ensureAuthSchema();if(!req.user)return res.status(401).json({error:"Entre na sua conta para personalizar o perfil."});const name=typeof req.body.displayName==="string"?req.body.displayName.replace(/[<>\u0000-\u001f\u007f]/g,"").trim().replace(/\s+/g," ").slice(0,20):"";const allowedAvatars=["🤖","😎","🐱","🐼","🦊","🐸","🐵","🚀","⭐","🎮","🐲","🦁"];const avatar=allowedAvatars.includes(req.body.avatar)?req.body.avatar:"🤖";if(name.length<2)return res.status(400).json({error:"O nome precisa ter pelo menos 2 caracteres."});const q=await creditPool.query("UPDATE craude_users SET display_name=$1,avatar=$2 WHERE id=$3 RETURNING email,display_name AS \"displayName\",avatar",[name,avatar,req.user.id]);return res.json({profile:q.rows[0]});}catch(e){console.error("Profile update:",e.message);return res.status(503).json({error:"Não foi possível salvar o perfil."});}});
