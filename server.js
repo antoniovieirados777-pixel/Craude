@@ -391,7 +391,7 @@ app.post("/api/auth/register",limitAuth,async(req,res)=>{try{
  const token=crypto.randomBytes(32).toString("base64url");
  await creditPool.query("INSERT INTO craude_auth_sessions(token_hash,user_id,expires_at) VALUES($1,$2,NOW()+INTERVAL '30 days')",[crypto.createHash("sha256").update(token).digest("hex"),q.rows[0].id]);
  authSetCookie(res,token,req.secure||req.headers["x-forwarded-proto"]==="https");
- return res.status(201).json({authenticated:true,user:{email:q.rows[0].email,displayName:"Visitante",avatar:"🤖"},message:"Conta criada. A recuperação por e-mail ainda não está disponível; guarde sua senha."});
+ return res.status(201).json({authenticated:true,user:{email:q.rows[0].email,displayName:"Visitante",avatar:"🤖"},message:"Conta criada com sucesso."});
  }catch(e){console.error("Auth register:",e.message);return res.status(503).json({error:"Não foi possível criar a conta agora."});}});
 app.post("/api/auth/login",limitAuth,async(req,res)=>{try{
  await ensureAuthSchema();
