@@ -355,4 +355,39 @@ app.post("/api/agents/chat", async (req,res) => {
 });
 
 
+
+async function ensureAuthSchema(){
+ await ensureCreditSchema();
+ await creditPool.query("CREATE TABLE IF NOT EXISTS craude_users(id BIGSERIAL PRIMARY KEY,email TEXT NOT NULL UNIQUE,password_hash TEXT NOT NULL,password_salt TEXT NOT NULL,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()); CREATE TABLE IF NOT EXISTS craude_auth_sessions(token_hash TEXT PRIMARY KEY,user_id BIGINT NOT NULL REFERENCES craude_users(id) ON DELETE CASCADE,expires_at TIMESTAMPTZ NOT NULL);");
+}
+function authSetCookie(res,token,secure){res.append("Set-Cookie","craude_auth="+token+"; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000"+(secure?"; Secure":""));}
+const authLimit=new Map();
+function limitAuth(req,res,next){const k=req.ip||"unknown",n=Date.now();let v=authLimit.get(k)||{count:0,until:n+900000};if(n>v.until)v={count:0,until:n+900000};v.count++;authLimit.set(k,v);if(v.count>12)return res.status(429).json({error:"Muitas tentativas. Aguarde 15 minutos."});next();}
+app.post("/api/auth/register",limitAuth,async(req,res)=>{try{
+ await ensureAuthSchema();
+ const email=String(req.body.email||"").trim().toLowerCase(),password=String(req.body.password||"");
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254)return res.status(400).json({error:"Informe um e-mail válido."});
+ if(password.length<12||password.length>128)return res.status(400).json({error:"A senha deve ter entre 12 e 128 caracteres."});
+ const salt=crypto.randomBytes(16).toString("hex"),hash=crypto.scryptSync(password,salt,64).toString("hex");
+ const q=await creditPool.query("INSERT INTO craude_users(email,password_hash,password_salt) VALUES($1,$2,$3) ON CONFLICT(email) DO NOTHING RETURNING id,email",[email,hash,salt]);
+ if(!q.rowCount)return res.status(409).json({error:"Este e-mail já possui conta."});
+ const token=crypto.randomBytes(32).toString("base64url");
+ await creditPool.query("INSERT INTO craude_auth_sessions(token_hash,user_id,expires_at) VALUES($1,$2,NOW()+INTERVAL '30 days')",[crypto.createHash("sha256").update(token).digest("hex"),q.rows[0].id]);
+ authSetCookie(res,token,req.secure||req.headers["x-forwarded-proto"]==="https");
+ return res.status(201).json({authenticated:true,user:{email:q.rows[0].email},message:"Conta criada. A recuperação por e-mail ainda não está disponível; guarde sua senha."});
+ }catch(e){console.error("Auth register:",e.message);return res.status(503).json({error:"Não foi possível criar a conta agora."});}});
+app.post("/api/auth/login",limitAuth,async(req,res)=>{try{
+ await ensureAuthSchema();
+ const email=String(req.body.email||"").trim().toLowerCase(),password=String(req.body.password||"");
+ const q=await creditPool.query("SELECT id,email,password_hash,password_salt FROM craude_users WHERE email=$1",[email]),u=q.rows[0];
+ const candidate=crypto.scryptSync(password,u?.password_salt||"invalid-salt",64),expected=Buffer.from(u?.password_hash||"0".repeat(128),"hex");
+ if(!u||candidate.length!==expected.length||!crypto.timingSafeEqual(candidate,expected))return res.status(401).json({error:"E-mail ou senha incorretos."});
+ const token=crypto.randomBytes(32).toString("base64url");
+ await creditPool.query("INSERT INTO craude_auth_sessions(token_hash,user_id,expires_at) VALUES($1,$2,NOW()+INTERVAL '30 days')",[crypto.createHash("sha256").update(token).digest("hex"),u.id]);
+ authSetCookie(res,token,req.secure||req.headers["x-forwarded-proto"]==="https");
+ return res.json({authenticated:true,user:{email:u.email}});
+ }catch(e){console.error("Auth login:",e.message);return res.status(503).json({error:"Não foi possível entrar agora."});}});
+app.get("/api/auth/me",async(req,res)=>{try{await ensureAuthSchema();const token=readCookie(req.headers.cookie,"craude_auth");if(!/^[A-Za-z0-9_-]{40,80}$/.test(token))return res.json({authenticated:false});const q=await creditPool.query("SELECT u.email FROM craude_auth_sessions s JOIN craude_users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>NOW()",[crypto.createHash("sha256").update(token).digest("hex")]);return res.json({authenticated:!!q.rows[0],user:q.rows[0]||null});}catch{return res.status(503).json({error:"Autenticação indisponível."});}});
+app.post("/api/auth/logout",async(req,res)=>{try{await ensureAuthSchema();const token=readCookie(req.headers.cookie,"craude_auth");if(token)await creditPool.query("DELETE FROM craude_auth_sessions WHERE token_hash=$1",[crypto.createHash("sha256").update(token).digest("hex")]);}catch{}res.append("Set-Cookie","craude_auth=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0"+((req.secure||req.headers["x-forwarded-proto"]==="https")?"; Secure":""));return res.json({authenticated:false});});
+
 app.listen(PORT, () => console.log(`CRAude online em http://localhost:${PORT}`));
