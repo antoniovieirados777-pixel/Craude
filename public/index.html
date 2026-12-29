@@ -219,11 +219,17 @@ html,body{max-width:100%;overflow-x:hidden;overscroll-behavior-y:none}
  <div class="account-dialog">
   <button class="account-close" id="accountClose" aria-label="Fechar">×</button>
   <h2 id="accountTitle">Sua conta CRAUDE</h2>
-  <p>Entre para acessar sua conta e acompanhar seus créditos.</p>
-  <div class="account-policy"><strong>Regras de créditos</strong><br>Visitante: 40 créditos iniciais, quando o banco estiver conectado.<br>Conta Google ou Apple: login ainda não disponível; os 5.000 créditos diários ainda não estão ativos.<br>Imagem criada com sucesso: 10 créditos.</div>
-  <p id="accountSetupNote">O sistema de créditos está temporariamente indisponível porque falta conectar o banco de dados ao servidor. Google e Apple também aguardam configuração.</p>
-  <button class="account-provider" type="button" disabled>Continuar com Google — em configuração</button>
-  <button class="account-provider" type="button" disabled>Continuar com Apple — em configuração</button>
+  <p>Entre ou crie sua conta CRAUDE com e-mail e senha.</p>
+  <div class="account-policy"><strong>Novo sistema de conta</strong><br>Cadastro com e-mail e senha. Suas credenciais devem ser privadas. Créditos e progresso serão associados à conta quando a autenticação estiver ativa.</div>
+  <form id="accountForm" style="display:grid;gap:12px">
+   <label for="accountEmail">E-mail</label>
+   <input id="accountEmail" type="email" autocomplete="email" maxlength="254" required>
+   <label for="accountPassword">Senha</label>
+   <input id="accountPassword" type="password" autocomplete="current-password" minlength="12" maxlength="128" required>
+   <button id="accountSubmit" type="submit">Entrar</button>
+  </form>
+  <button id="accountMode" type="button" class="account-provider">Criar uma conta</button>
+  <p id="accountSetupNote" role="status">Google e Apple foram removidos desta tela. A ativação do novo login depende da implantação das rotas seguras no servidor.</p>
  </div>
 </div>
 <script>
@@ -349,6 +355,13 @@ if(craudeInstallButton){
 
 
 const accountModal=document.getElementById('accountModal');
+let accountMode='login';
+const accountForm=document.getElementById('accountForm');
+const accountModeButton=document.getElementById('accountMode');
+const accountNote=document.getElementById('accountSetupNote');
+accountModeButton?.addEventListener('click',()=>{accountMode=accountMode==='login'?'signup':'login';document.getElementById('accountSubmit').textContent=accountMode==='login'?'Entrar':'Criar conta';document.getElementById('accountPassword').autocomplete=accountMode==='login'?'current-password':'new-password';accountModeButton.textContent=accountMode==='login'?'Criar uma conta':'Já tenho uma conta — entrar';});
+accountForm?.addEventListener('submit',async e=>{e.preventDefault();accountNote.textContent='O novo sistema de autenticação ainda está sendo conectado ao servidor. Nenhuma senha foi enviada.';});
+
 document.getElementById('accountOpen')?.addEventListener('click',()=>accountModal.classList.add('open'));
 document.getElementById('accountClose')?.addEventListener('click',()=>accountModal.classList.remove('open'));
 accountModal?.addEventListener('click',e=>{if(e.target===accountModal)accountModal.classList.remove('open')});
