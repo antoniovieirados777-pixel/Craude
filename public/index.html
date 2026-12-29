@@ -247,13 +247,13 @@ form :user-invalid:focus{box-shadow:0 0 0 3px rgba(255,77,95,.28)!important}
  <div class="account-dialog">
   <button class="account-close" id="accountClose" aria-label="Fechar">×</button>
   <h2 id="accountTitle">Sua conta CRAUDE</h2>
-  <p>Entre ou crie sua conta CRAUDE com e-mail e senha.</p>
-  <div class="account-policy"><strong>Novo sistema de conta</strong><br>Cadastro com e-mail e senha. Suas credenciais devem ser privadas. Créditos e progresso serão associados à conta quando a autenticação estiver ativa.</div>
+  <p>Entre com seu e-mail e sua senha de segurança, ou crie uma conta.</p>
+  <div class="account-policy"><strong>Novo sistema de conta</strong><br>Cadastro com e-mail e senha de segurança. Após 5 tentativas incorretas, o acesso será bloqueado por 30 minutos para aquele dispositivo. Créditos e progresso serão associados à conta quando a autenticação estiver ativa.</div>
   <form id="accountForm" style="display:grid;gap:12px">
    <label for="accountEmail">E-mail</label>
    <input id="accountEmail" type="email" autocomplete="username" maxlength="254" required>
-   <label for="accountPassword">Senha</label>
-   <input id="accountPassword" type="password" autocomplete="current-password" minlength="12" maxlength="128" required>
+   <label for="accountPassword">Senha de segurança</label>
+   <input id="accountPassword" type="password" autocomplete="current-password" minlength="12" maxlength="128" placeholder="Faça sua senha de segurança" required>
    <button id="accountSubmit" type="submit">Entrar</button>
   </form>
   <button id="accountMode" type="button" class="account-provider">Criar uma conta</button>
