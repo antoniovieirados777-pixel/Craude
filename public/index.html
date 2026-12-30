@@ -365,7 +365,7 @@ async function submit(text){
 document.getElementById('photoGAForm').addEventListener('submit',async e=>{
  e.preventDefault();const prompt=document.getElementById('photoGAPrompt').value.trim();if(!prompt)return;
  const btn=document.getElementById('photoGASubmit'),status=document.getElementById('photoGAStatus'),result=document.getElementById('photoGAResult');
- btn.disabled=true;status.textContent='photoGA está criando sua imagem com FLUX.1 Schnell…';result.replaceChildren();
+ btn.disabled=true;status.textContent='⏳ ESPERE! A FLUX está gerando sua imagem. Não feche esta aba…';result.replaceChildren();
  try{
   const r=await fetch(`${API_BASE}/api/photoga/generate`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,variant:document.getElementById("photoGAVariant").value})});
   const data=await r.json();if(!r.ok)throw new Error(data.error||'Falha ao gerar imagem.');
