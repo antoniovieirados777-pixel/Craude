@@ -259,6 +259,7 @@ form :user-invalid:focus{box-shadow:0 0 0 3px rgba(255,77,95,.28)!important}
   <button id="accountMode" type="button" class="account-provider">Criar uma conta</button>
   <button id="forgotPasswordOpen" type="button" class="account-provider" style="background:transparent;border-color:transparent;color:#70e7ef;text-decoration:underline">Esqueceu a senha? Clique aqui.</button>
   <section id="passwordRecovery" hidden style="margin-top:14px;padding:14px;border:1px solid #38506f;border-radius:14px;background:#0b1424">
+   <button id="recoveryClose" class="account-close" type="button" aria-label="Fechar recuperação de senha" title="Fechar">×</button>
    <h3 style="margin:0 0 8px">Recuperar senha</h3>
    <p id="recoveryMessage">Digite seu e-mail para receber um código de 6 dígitos.</p>
    <form id="recoveryRequestForm" style="display:grid;gap:10px">
@@ -459,6 +460,7 @@ document.getElementById('forgotPasswordOpen')?.addEventListener('click',()=>{
  document.getElementById('recoveryEmail').value=document.getElementById('accountEmail').value.trim();
  document.getElementById('recoveryMessage').textContent='Digite seu e-mail para receber um código de 6 dígitos.';
 });
+document.getElementById('recoveryClose')?.addEventListener('click',()=>document.getElementById('recoveryBack')?.click());
 document.getElementById('recoveryBack')?.addEventListener('click',()=>{
  recoveryPanel.hidden=true;
  document.getElementById('recoveryResetForm').hidden=true;
