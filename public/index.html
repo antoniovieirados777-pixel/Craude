@@ -296,11 +296,11 @@ form :user-invalid:focus{box-shadow:0 0 0 3px rgba(255,77,95,.28)!important}
   <div class="login-eyebrow">ACESSO OFICIAL</div>
   <h2 id="accountTitle">Entrar com CRAUDE</h2>
   <p class="login-subtitle">Uma única conta para acessar seu espaço CRAUDE.</p>
-  <form id="accountForm" class="login-form">
+  <form id="accountForm" class="login-form" action="/api/auth/login" method="post" autocomplete="on">
    <label for="accountEmail">Seu e-mail</label>
-   <input id="accountEmail" type="email" autocomplete="username" maxlength="254" placeholder="Digite seu e-mail" required>
+   <input id="accountEmail" name="username" type="email" autocomplete="username" maxlength="254" placeholder="Digite seu e-mail" required>
    <label for="accountPassword">Sua senha</label>
-   <input id="accountPassword" type="password" autocomplete="current-password" minlength="12" maxlength="128" placeholder="Digite sua senha" required>
+   <input id="accountPassword" name="password" type="password" autocomplete="current-password" minlength="12" maxlength="128" placeholder="Digite sua senha" required>
    <button id="accountSubmit" class="login-submit" type="submit">Entrar com CRAUDE</button>
   </form>
   <p id="accountSetupNote" class="login-status" role="status">Digite seu e-mail e sua senha para entrar.</p>
