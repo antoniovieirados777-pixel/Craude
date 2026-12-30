@@ -365,14 +365,14 @@ async function submit(text){
 document.getElementById('photoGAForm').addEventListener('submit',async e=>{
  e.preventDefault();const prompt=document.getElementById('photoGAPrompt').value.trim();if(!prompt)return;
  const btn=document.getElementById('photoGASubmit'),status=document.getElementById('photoGAStatus'),result=document.getElementById('photoGAResult');
- btn.disabled=true;status.textContent='⏳ ESPERE! A FLUX está gerando sua imagem. Não feche esta aba…';result.replaceChildren();
+ btn.disabled=true;status.textContent='⏳ A photoGA está gerando sua imagem. Aguarde…';result.replaceChildren();
  try{
   const r=await fetch(`${API_BASE}/api/photoga/generate`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,variant:document.getElementById("photoGAVariant").value})});
   const data=await r.json();if(!r.ok)throw new Error(data.error||'Falha ao gerar imagem.');
   if(!data.image||typeof data.image!=='string'||!data.image.startsWith('data:image/'))throw new Error('O FLUX não retornou uma imagem válida.');
   const img=document.createElement('img');img.src=data.image;img.alt='Imagem criada pela photoGA';img.loading='lazy';img.style.cssText='display:block;width:100%;height:auto;border-radius:14px;border:1px solid var(--line)';result.appendChild(img);const save=document.createElement('a');save.href=data.image;save.download='photoga-'+Date.now()+'.jpg';save.textContent='Salvar imagem';save.style.cssText='display:inline-block;margin-top:10px;padding:10px 14px;border-radius:10px;background:#243653;color:#eff5ff;text-decoration:none;font-weight:800';result.appendChild(save);
   await refreshCredits();status.textContent='Imagem criada pela photoGA • variante '+(data.variant||'balanced')+' • 10 créditos utilizados.';
- }catch(err){await refreshCredits();status.textContent='Não foi possível gerar: '+err.message;}
+ }catch(err){await refreshCredits();status.textContent='⚠️ A photoGA está em fase de testes. Se a imagem não for gerada, isso é normal nesta fase. Tente novamente mais tarde. Detalhe: '+err.message;}
  finally{btn.disabled=false;}
 });
 async function refreshPhotoGAStatus(){
