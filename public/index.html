@@ -211,6 +211,12 @@ form :user-invalid{
 form.was-validated :invalid:focus,
 form :user-invalid:focus{box-shadow:0 0 0 3px rgba(255,77,95,.28)!important}
 
+
+/* Janela de login arrastável em mouse e toque */
+.account-dialog{position:relative;touch-action:pan-y}
+#accountTitle{cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none;padding:7px 34px 7px 0}
+#accountTitle.dragging{cursor:grabbing}
+.account-modal{overflow:auto;place-items:center}
 </style></head><body><div class="wrap">
 <header><div class="brand"><div class="logo">C</div><div><h1>CRAude</h1><div class="muted">Seu espaço para conversar, criar e transformar ideias em projetos 🤖</div></div></div><div class="account-area"><div class="account-credit" aria-live="polite"><span>Créditos</span><span class="credit-value" id="creditBalance">Indisponível</span></div><button class="account-button" id="accountOpen" type="button"><span class="account-avatar">C</span><span id="accountLabel">Minha conta</span></button><button id="installAppBtn" type="button" style="display:inline-flex;border:1px solid #fb923c;background:linear-gradient(135deg,#fb923c,#c2410c);color:#1b1008;border-radius:12px;padding:10px 14px;font-weight:850;cursor:pointer">＋ Instalar pelo site</button><button id="installHelpBtn" type="button" style="display:inline-flex;border:1px solid #64748b;background:#17243a;color:#eff5ff;border-radius:12px;padding:10px 14px;font-weight:750;cursor:pointer">Como instalar (iOS / Android)</button><div class="status">● ASSISTENTE • ONLINE QUANDO CONFIGURADO</div></div></header>
 <section id="installGuide" aria-labelledby="installGuideTitle" hidden style="margin:14px 0;padding:18px;border:1px solid #fb923c;border-radius:18px;background:linear-gradient(135deg,#17243a,#241b2d)">
@@ -504,4 +510,16 @@ document.getElementById('profileOpen')?.addEventListener('click',async()=>{try{c
 document.getElementById('profileClose')?.addEventListener('click',()=>profileModal.classList.remove('open'));
 profileModal?.addEventListener('click',e=>{if(e.target===profileModal)profileModal.classList.remove('open')});
 document.getElementById('profileForm')?.addEventListener('submit',async e=>{e.preventDefault();const button=document.getElementById('profileSave');button.disabled=true;try{const r=await fetch(`${API_BASE}/api/profile`,{method:'PATCH',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({displayName:document.getElementById('profileName').value,avatar:document.getElementById('profileAvatar').value})});const d=await r.json();if(!r.ok)throw new Error(d.error||'Não foi possível salvar.');currentDisplayName=d.profile.displayName;document.getElementById('accountLabel').textContent=d.profile.displayName;document.querySelector('#accountOpen .account-avatar').textContent=d.profile.avatar;document.getElementById('profileStatus').textContent='Perfil salvo com sucesso!';profileModal.classList.remove('open');}catch(err){document.getElementById('profileStatus').textContent=err.message;}finally{button.disabled=false;}});
+
+/* Permite mover a janela de login segurando o título, inclusive no iPhone. */
+(()=>{
+ const dialog=document.querySelector('#accountModal .account-dialog');
+ const handle=document.getElementById('accountTitle');
+ if(!dialog||!handle)return;
+ let active=false,startX=0,startY=0,baseX=0,baseY=0,offsetX=0,offsetY=0;
+ const down=e=>{if(e.button!==undefined&&e.button!==0)return;active=true;startX=e.clientX;startY=e.clientY;const r=dialog.getBoundingClientRect();baseX=r.left;baseY=r.top;dialog.style.position='fixed';dialog.style.margin='0';dialog.style.left=baseX+'px';dialog.style.top=baseY+'px';dialog.style.transform='none';handle.classList.add('dragging');handle.setPointerCapture?.(e.pointerId);e.preventDefault();};
+ const move=e=>{if(!active)return;const maxX=Math.max(0,innerWidth-dialog.offsetWidth),maxY=Math.max(0,innerHeight-dialog.offsetHeight);offsetX=Math.min(maxX,Math.max(0,baseX+e.clientX-startX));offsetY=Math.min(maxY,Math.max(0,baseY+e.clientY-startY));dialog.style.left=offsetX+'px';dialog.style.top=offsetY+'px';};
+ const up=()=>{active=false;handle.classList.remove('dragging');};
+ handle.addEventListener('pointerdown',down);handle.addEventListener('pointermove',move);handle.addEventListener('pointerup',up);handle.addEventListener('pointercancel',up);
+})();
 </script></body></html>
