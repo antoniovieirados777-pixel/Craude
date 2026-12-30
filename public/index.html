@@ -217,6 +217,23 @@ form :user-invalid:focus{box-shadow:0 0 0 3px rgba(255,77,95,.28)!important}
 #accountTitle{cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none;padding:7px 34px 7px 0}
 #accountTitle.dragging{cursor:grabbing}
 .account-modal{overflow:auto;place-items:center}
+
+/* Nova tela de acesso CRAUDE */
+.account-dialog-new{width:min(100% - 28px,460px)!important;padding:30px!important;border:1px solid rgba(112,231,239,.28)!important;border-radius:26px!important;background:radial-gradient(circle at 50% -10%,rgba(91,227,232,.16),transparent 42%),linear-gradient(155deg,#14233b,#0b1323 72%)!important;box-shadow:0 28px 90px rgba(0,0,0,.58),0 0 45px rgba(91,227,232,.08)!important}
+.login-mark{width:62px;height:62px;margin:2px auto 13px;display:grid;place-items:center;border-radius:19px;background:linear-gradient(135deg,#70e7ef,#a78bfa);color:#07111a;font-size:34px;font-weight:950;box-shadow:0 10px 32px rgba(91,227,232,.22)}
+.login-eyebrow{text-align:center;color:#70e7ef;font-size:10px;font-weight:900;letter-spacing:.2em}
+.account-dialog-new h2{text-align:center;font-size:27px;letter-spacing:-.04em;margin:8px 0}
+.login-subtitle{text-align:center;color:#aebdd4;margin:0 0 20px}
+.account-dialog-new .account-policy{padding:13px 14px;border-radius:14px;background:rgba(91,227,232,.07);border:1px solid rgba(91,227,232,.18);color:#b9c9df;font-size:12px;line-height:1.55;margin:0 0 19px}
+.login-form{display:grid;gap:9px}
+.login-form label{font-size:12px;font-weight:800;color:#dce9fa;margin-top:3px}
+.login-form input{width:100%;min-height:49px;padding:13px 14px;border:1px solid #344b6d;border-radius:13px;background:#080f1d;color:#eff5ff;font:inherit;outline:none}
+.login-form input:focus{border-color:#70e7ef;box-shadow:0 0 0 3px rgba(112,231,239,.12)}
+.login-submit{min-height:51px;margin-top:10px;border:0;border-radius:14px;background:linear-gradient(110deg,#70e7ef,#a9b5ff);color:#07111a;font-size:15px;font-weight:900;cursor:pointer}
+.login-secondary{margin-top:12px!important;background:rgba(112,231,239,.08)!important;border-color:rgba(112,231,239,.25)!important;color:#dffcff!important}
+.login-profile{margin-top:8px!important;background:transparent!important}
+.login-status{text-align:center;color:#9eafc9;font-size:11px;line-height:1.5;margin:15px 0 0}
+@media(max-width:480px){.account-dialog-new{padding:25px 19px!important}.account-dialog-new h2{font-size:24px}}
 </style></head><body><div class="wrap">
 <header><div class="brand"><div class="logo">C</div><div><h1>CRAude</h1><div class="muted">Seu espaço para conversar, criar e transformar ideias em projetos 🤖</div></div></div><div class="account-area"><div class="account-credit" aria-live="polite"><span>Créditos</span><span class="credit-value" id="creditBalance">Indisponível</span></div><button class="account-button" id="accountOpen" type="button"><span class="account-avatar">C</span><span id="accountLabel">Entrar com CRAUDE</span></button><button id="installAppBtn" type="button" style="display:inline-flex;border:1px solid #fb923c;background:linear-gradient(135deg,#fb923c,#c2410c);color:#1b1008;border-radius:12px;padding:10px 14px;font-weight:850;cursor:pointer">＋ Instalar pelo site</button><button id="installHelpBtn" type="button" style="display:inline-flex;border:1px solid #64748b;background:#17243a;color:#eff5ff;border-radius:12px;padding:10px 14px;font-weight:750;cursor:pointer">Como instalar (iOS / Android)</button><div class="status">● ASSISTENTE • ONLINE QUANDO CONFIGURADO</div></div></header>
 <section id="installGuide" aria-labelledby="installGuideTitle" hidden style="margin:14px 0;padding:18px;border:1px solid #fb923c;border-radius:18px;background:linear-gradient(135deg,#17243a,#241b2d)">
@@ -250,37 +267,23 @@ form :user-invalid:focus{box-shadow:0 0 0 3px rgba(255,77,95,.28)!important}
 <div class="footer">CRAude • Feito para aprender, criar e organizar projetos.</div></div>
 
 <div class="account-modal" id="accountModal" role="dialog" aria-modal="true" aria-labelledby="accountTitle">
- <div class="account-dialog">
+ <div class="account-dialog account-dialog-new">
   <button class="account-close" id="accountClose" aria-label="Fechar">×</button>
+  <div class="login-mark" aria-hidden="true">C</div>
+  <div class="login-eyebrow">SUA CONTA • CRAUDE</div>
   <h2 id="accountTitle">Entrar com CRAUDE</h2>
-  <p>Entre no CRAUDE com seu e-mail e sua senha. No primeiro cadastro, você recebe 5.000 C.</p>
-  <div class="account-policy"><strong>Novo sistema de conta</strong><br>Cadastro com e-mail e senha de segurança. Após 5 tentativas incorretas, o acesso será bloqueado por 30 minutos para aquele dispositivo. Créditos e progresso serão associados à conta quando a autenticação estiver ativa.</div>
-  <form id="accountForm" style="display:grid;gap:12px">
+  <p class="login-subtitle">Acesse sua conta para continuar de onde parou.</p>
+  <div class="account-policy"><strong>Conta CRAUDE protegida</strong><br>Entre com seu e-mail e sua senha de segurança. Após 5 tentativas incorretas, o acesso será bloqueado por 30 minutos neste dispositivo.</div>
+  <form id="accountForm" class="login-form">
    <label for="accountEmail">E-mail</label>
-   <input id="accountEmail" type="email" autocomplete="username" maxlength="254" required>
+   <input id="accountEmail" type="email" autocomplete="username" maxlength="254" placeholder="seu@email.com" required>
    <label for="accountPassword">Senha de segurança</label>
-   <input id="accountPassword" type="password" autocomplete="current-password" minlength="12" maxlength="128" placeholder="Faça sua senha de segurança" required>
-   <button id="accountSubmit" type="submit">Entrar</button>
+   <input id="accountPassword" type="password" autocomplete="current-password" minlength="12" maxlength="128" placeholder="Digite sua senha" required>
+   <button id="accountSubmit" class="login-submit" type="submit">Entrar com CRAUDE</button>
   </form>
-  <button id="accountMode" type="button" class="account-provider">Criar uma conta</button>
-  <button id="forgotPasswordOpen" type="button" class="account-provider" style="background:transparent;border-color:transparent;color:#70e7ef;text-decoration:underline">Esqueceu a senha? Clique aqui.</button>
-  <section id="passwordRecovery" hidden style="margin-top:14px;padding:14px;border:1px solid #38506f;border-radius:14px;background:#0b1424">
-   <button id="recoveryClose" class="account-close" type="button" aria-label="Fechar recuperação de senha" title="Fechar">×</button>
-   <h3 style="margin:0 0 8px">Recuperar senha</h3>
-   <p id="recoveryMessage">Digite seu e-mail para receber um código de 6 dígitos.</p>
-   <form id="recoveryRequestForm" style="display:grid;gap:10px">
-    <label for="recoveryEmail">E-mail da conta</label><input id="recoveryEmail" type="email" maxlength="254" required>
-    <button id="recoverySend" type="submit" class="account-provider">Enviar código por e-mail</button>
-   </form>
-   <form id="recoveryResetForm" hidden style="display:grid;gap:10px;margin-top:12px">
-    <label for="recoveryCode">Código recebido (6 dígitos)</label><input id="recoveryCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required>
-    <label for="recoveryNewPassword">Nova senha (12 caracteres ou mais)</label><input id="recoveryNewPassword" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
-    <button id="recoveryConfirm" type="submit" class="account-provider">Confirmar código e trocar senha</button>
-   </form>
-   <button id="recoveryBack" type="button" class="account-provider">Voltar para entrar</button>
-  </section>
-  <button id="profileOpen" type="button" class="account-provider">Personalizar nome e avatar</button>
-  <p id="accountSetupNote" role="status">Acesso exclusivo pela conta CRAUDE. Crie uma conta para receber 5.000 C uma única vez.</p>
+  <button id="accountMode" type="button" class="account-provider login-secondary">Ainda não tem conta? Criar conta CRAUDE</button>
+  <button id="profileOpen" type="button" class="account-provider login-profile">Personalizar nome e avatar</button>
+  <p id="accountSetupNote" class="login-status" role="status">No primeiro cadastro, você recebe 5.000 C uma única vez.</p>
  </div>
 </div>
 <div class="account-modal" id="profileModal" role="dialog" aria-modal="true" aria-labelledby="profileTitle">
