@@ -266,6 +266,29 @@ form :user-invalid:focus{box-shadow:0 0 0 3px rgba(255,77,95,.28)!important}
 </div><div class="shop-note" id="shopNotice">As prévias são gratuitas. A função de compra ainda não está conectada a um sistema de pagamento; por isso, nenhum pagamento será solicitado aqui.</div></div></section>
 <div class="footer">CRAude • Feito para aprender, criar e organizar projetos.</div></div>
 
+<div class="policy-gate" id="policyGate" role="dialog" aria-modal="true" aria-labelledby="policyGateTitle">
+ <div class="policy-gate-card">
+  <div class="craude-login-symbol" aria-hidden="true">C</div>
+  <div class="login-eyebrow">ANTES DE CONTINUAR</div>
+  <h2 id="policyGateTitle">Privacidade, segurança e acesso às contas</h2>
+  <p>Leia estas orientações antes de usar o CRAUDE.</p>
+  <section class="policy-gate-section">
+   <strong>🔒 Privacidade</strong>
+   <p>Use apenas informações que você tem autorização para compartilhar. Evite enviar dados pessoais, documentos ou informações confidenciais nos chats.</p>
+  </section>
+  <section class="policy-gate-section">
+   <strong>🛡️ Segurança da conta</strong>
+   <p>Proteja sua senha, não compartilhe códigos de acesso e encerre a sessão em aparelhos compartilhados. O CRAUDE usa seu e-mail e senha para autenticar sua conta.</p>
+  </section>
+  <section class="policy-gate-section">
+   <strong>👤 Acesso às contas</strong>
+   <p>Entre somente na sua própria conta. Não tente acessar contas de outras pessoas. A aceitação destas orientações não substitui os termos e a política de privacidade completos do serviço.</p>
+  </section>
+  <label class="policy-gate-consent"><input id="policyGateAccepted" type="checkbox"> Li e aceito as orientações de privacidade e segurança.</label>
+  <button id="policyGateContinue" type="button" disabled>ACEITAR E CONTINUAR</button>
+  <p class="policy-gate-note">Você pode rever estas orientações sempre que a tela aparecer novamente neste aparelho.</p>
+ </div>
+</div>
 <div class="account-modal" id="accountModal" role="dialog" aria-modal="true" aria-labelledby="accountTitle">
  <div class="account-dialog account-dialog-new craude-login-v2">
   <button class="account-close" id="accountClose" type="button" aria-label="Fechar">×</button>
@@ -280,11 +303,6 @@ form :user-invalid:focus{box-shadow:0 0 0 3px rgba(255,77,95,.28)!important}
    <input id="accountPassword" type="password" autocomplete="current-password" minlength="12" maxlength="128" placeholder="Digite sua senha" required>
    <button id="accountSubmit" class="login-submit" type="submit">Entrar com CRAUDE</button>
   </form>
-  <section class="login-security" aria-label="Privacidade e segurança">
-   <strong>🔒 Privacidade e segurança</strong>
-   <p>Seu acesso é protegido por e-mail e senha. Não compartilhe sua senha nem códigos de acesso. Use uma senha exclusiva e saia da conta em aparelhos compartilhados.</p>
-   <label class="security-consent"><input id="accountSecurityConsent" type="checkbox" required> Entendi as orientações de segurança.</label>
-  </section>
   <p id="accountSetupNote" class="login-status" role="status">Digite seu e-mail e sua senha para entrar.</p>
  </div>
 </div>
@@ -438,6 +456,24 @@ if(craudeInstallButton){
 
 
 const accountModal=document.getElementById('accountModal');
+const policyGate=document.getElementById('policyGate');
+const policyGateAccepted=document.getElementById('policyGateAccepted');
+const policyGateContinue=document.getElementById('policyGateContinue');
+const policyGateStorageKey='craude_privacy_security_access_v1';
+function showPolicyGate(){
+ try{if(localStorage.getItem(policyGateStorageKey)==='accepted')return;}
+ catch{}
+ policyGate.hidden=false;
+ document.body.style.overflow='hidden';
+}
+policyGateAccepted?.addEventListener('change',()=>{policyGateContinue.disabled=!policyGateAccepted.checked;});
+policyGateContinue?.addEventListener('click',()=>{
+ if(!policyGateAccepted.checked)return;
+ try{localStorage.setItem(policyGateStorageKey,'accepted');}catch{}
+ policyGate.hidden=true;document.body.style.overflow='';
+ accountModal.classList.add('open');
+});
+showPolicyGate();
 let accountMode='login';
 const accountForm=document.getElementById('accountForm');
 const accountNote=document.getElementById('accountSetupNote');
@@ -445,9 +481,7 @@ accountForm?.addEventListener('submit',async e=>{
  e.preventDefault();
  const email=document.getElementById('accountEmail').value.trim();
  const password=document.getElementById('accountPassword').value;
- const consent=document.getElementById('accountSecurityConsent');
  const submit=document.getElementById('accountSubmit');
- if(!consent?.checked){accountNote.textContent='Confirme que leu as orientações de segurança para continuar.';return;}
  submit.disabled=true;submit.textContent='Aguarde…';accountNote.textContent='Verificando sua conta CRAUDE…';
  try{
   const response=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({email,password})});
@@ -481,6 +515,24 @@ document.getElementById('profileForm')?.addEventListener('submit',async e=>{e.pr
  handle.addEventListener('pointerdown',down);handle.addEventListener('pointermove',move);handle.addEventListener('pointerup',up);handle.addEventListener('pointercancel',up);
 })();
 </script></body></html>
+<style>
+/* Tela inicial de aceite de privacidade e segurança */
+.policy-gate{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(3,7,16,.94);backdrop-filter:blur(16px);overflow:auto}
+.policy-gate[hidden]{display:none!important}
+.policy-gate-card{width:min(100%,520px);max-height:calc(100dvh - 32px);overflow:auto;padding:24px;border:1px solid rgba(112,231,239,.35);border-radius:22px;background:linear-gradient(155deg,#152640,#0b1425 70%,#10172a);box-shadow:0 28px 90px #000a}
+.policy-gate-card .craude-login-symbol{width:56px;height:56px;font-size:30px;margin-bottom:12px}
+.policy-gate-card h2{text-align:center;font-size:24px;line-height:1.2;margin:9px 0}
+.policy-gate-card>p{text-align:center;color:#b9c9df;font-size:13px;margin:0 0 15px}
+.policy-gate-section{padding:11px 13px;margin:9px 0;border:1px solid rgba(112,231,239,.18);border-radius:12px;background:rgba(5,13,27,.55)}
+.policy-gate-section strong{font-size:13px;color:#8cecf0}
+.policy-gate-section p{font-size:12px;line-height:1.5;color:#d2deef;margin:5px 0 0}
+.policy-gate-consent{display:flex;gap:9px;align-items:flex-start;margin:15px 0;color:#eff5ff;font-size:13px;font-weight:700}
+.policy-gate-consent input{width:18px;height:18px;flex:0 0 auto;accent-color:#70e7ef;margin:1px 0 0}
+#policyGateContinue{width:100%;min-height:49px;border:0;border-radius:13px;background:linear-gradient(110deg,#70e7ef,#a9b8ff);color:#07111c;font-weight:900}
+#policyGateContinue:disabled{opacity:.45;cursor:not-allowed}
+.policy-gate-card .policy-gate-note{font-size:10px;margin:10px 0 0;color:#8fa3bf}
+@media(max-width:480px){.policy-gate-card{padding:19px}.policy-gate-card h2{font-size:21px}}
+</style>
 <style>
 /* CRAUDE login — versão simplificada com um único método de acesso */
 .craude-login-v2{width:min(100% - 28px,430px)!important;padding:30px 26px 25px!important;border-radius:25px!important;border:1px solid rgba(112,231,239,.32)!important;background:radial-gradient(ellipse at 50% 0%,rgba(91,227,232,.18),transparent 48%),linear-gradient(155deg,#152640 0%,#0b1425 68%,#10172a 100%)!important;box-shadow:0 28px 90px rgba(0,0,0,.62),0 0 50px rgba(91,227,232,.09)!important}
