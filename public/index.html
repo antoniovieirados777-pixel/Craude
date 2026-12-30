@@ -289,41 +289,6 @@ form :user-invalid:focus{box-shadow:0 0 0 3px rgba(255,77,95,.28)!important}
   <p class="policy-gate-note">Você pode rever estas orientações sempre que a tela aparecer novamente neste aparelho.</p>
  </div>
 </div>
-<!-- Login removido: o CRAude abre após o aceite de privacidade. -->
-<div hidden class="account-modal" id="accountModal" aria-hidden="true">
- <div class="account-dialog account-dialog-new craude-login-v2">
-  <button class="account-close" id="accountClose" type="button" aria-label="Fechar">×</button>
-  <div class="craude-login-symbol" aria-hidden="true">C</div>
-  <div class="login-eyebrow">ACESSO OFICIAL</div>
-  <h2 id="accountTitle">Entrar com CRAUDE</h2>
-  <p class="login-subtitle">Uma única conta para acessar seu espaço CRAUDE.</p>
-  <form id="accountForm" class="login-form" action="/api/auth/login" method="post" autocomplete="on">
-   <label for="accountEmail">Seu e-mail</label>
-   <input id="accountEmail" name="username" type="email" autocomplete="username" maxlength="254" placeholder="Digite seu e-mail" required>
-   <label for="accountPassword">Sua senha</label>
-   <input id="accountPassword" name="password" type="password" autocomplete="current-password" minlength="12" maxlength="128" placeholder="Digite sua senha" required>
-   <button id="accountSubmit" class="login-submit" type="submit">Entrar com CRAUDE</button>
-  </form>
-  <p id="accountSetupNote" class="login-status" role="status">Digite seu e-mail e sua senha para entrar.</p>
- </div>
-</div>
-<div hidden class="account-modal" id="profileModal" aria-hidden="true">
- <div class="account-dialog">
-  <button class="account-close" id="profileClose" type="button" aria-label="Fechar">×</button>
-  <h2 id="profileTitle">Personalizar jogador</h2>
-  <p>Escolha como seu nome e avatar aparecem no CRAude.</p>
-  <form id="profileForm" style="display:grid;gap:12px">
-   <label for="profileName">Nome de exibição</label>
-   <input id="profileName" maxlength="20" minlength="2" required placeholder="Seu nome no CRAude">
-   <label for="profileAvatar">Avatar</label>
-   <select id="profileAvatar" style="padding:12px;background:#080f1d;border:1px solid #38506f;border-radius:12px;color:#eff5ff">
-    <option>🤖</option><option>😎</option><option>🐱</option><option>🐼</option><option>🦊</option><option>🐸</option><option>🐵</option><option>🚀</option><option>⭐</option><option>🎮</option><option>🐲</option><option>🦁</option>
-   </select>
-   <button id="profileSave" type="submit">Salvar perfil</button>
-  </form>
-  <p id="profileStatus" role="status">Entre na sua conta para salvar seu perfil.</p>
- </div>
-</div>
 <script>
 const API_BASE='https://craude.onrender.com';
 const form=document.querySelector('#form'),input=document.querySelector('#input'),send=document.querySelector('#send'),messages=document.querySelector('#messages'),notice=document.querySelector('#notice'),provider=document.querySelector('#provider'),providerHint=document.querySelector('#providerHint');
@@ -362,9 +327,6 @@ const chatMessages={openai:null,grok:null,gemini:null,claude:messages.innerHTML}
 const assistantWallpapers={openai:'radial-gradient(ellipse at 12% 5%,rgba(37,99,235,.82),transparent 58%),linear-gradient(135deg,#06152d,#123d72)',grok:'radial-gradient(ellipse at 50% 8%,rgba(120,120,120,.16),transparent 55%),linear-gradient(135deg,#050505,#111111)',gemini:'radial-gradient(ellipse at 15% 8%,rgba(34,197,94,.72),transparent 58%),linear-gradient(135deg,#041b12,#126044)',claude:'radial-gradient(ellipse at 15% 5%,rgba(249,115,22,.72),transparent 58%),radial-gradient(ellipse at 90% 85%,rgba(251,146,60,.25),transparent 48%),linear-gradient(135deg,#080d19,#4a210d)'};function applyAssistantWallpaper(){const bg=assistantWallpapers[provider.value]||assistantWallpapers.claude;document.documentElement.style.setProperty('--assistant-wallpaper',bg);document.documentElement.style.background=bg;document.body.style.setProperty('background',bg,'important');document.body.style.setProperty('background-image',bg,'important');document.body.style.backgroundAttachment='fixed';document.body.dataset.assistant=provider.value;}function updateChatIdentity(){applyAssistantWallpaper();const name=provider.options[provider.selectedIndex].text;document.getElementById('chatTitle').textContent='Conversa atual: '+name;const identity=document.getElementById('assistantIdentity');identity.className='assistant-identity '+provider.value;const details={openai:['OpenIO','Programação e ajuda geral'],grok:['Groc','Criatividade • ideias e brainstorming'],gemini:['Gemino','Explicações • brilho inteligente'],claude:['CRAude','Assistente principal • projetos e tutoriais']};identity.querySelector('b').textContent=details[provider.value][0];identity.querySelector('small').textContent=details[provider.value][1];providerHint.textContent='Você está no chat '+name+'. Este chat tem seu próprio histórico, separado dos outros.';}
 updateChatIdentity();
 provider.addEventListener('change',()=>{chatMessages[activeProvider]=messages.innerHTML;activeProvider=provider.value;document.querySelectorAll('[data-provider]').forEach(b=>b.classList.toggle('active',b.dataset.provider===activeProvider));history=chatHistories[activeProvider];messages.innerHTML=chatMessages[activeProvider]||'';if(!messages.innerHTML){bubble('Olá! Eu sou '+provider.options[provider.selectedIndex].text+'. Qual é a missão?','assistant',provider.options[provider.selectedIndex].text.toUpperCase());chatMessages[activeProvider]=messages.innerHTML;}updateChatIdentity();notice.textContent='Chat selecionado: '+provider.options[provider.selectedIndex].text+'.';messages.scrollTop=messages.scrollHeight;});
-async function loadAccountProfile(){try{const r=await fetch(`${API_BASE}/api/auth/me`,{credentials:'same-origin'});const d=await r.json();const label=document.getElementById('accountLabel');const avatar=document.querySelector('#accountOpen .account-avatar');if(d.authenticated&&d.user){currentDisplayName=d.user.displayName||'Visitante';label.textContent=currentDisplayName;if(avatar)avatar.textContent=d.user.avatar||'🤖';document.getElementById('accountSetupNote').textContent='Conta conectada. Seu perfil e seus créditos ficam salvos.';}else{currentDisplayName='Visitante';label.textContent='Visitante';if(avatar)avatar.textContent='C';}}catch{}}
-async function refreshCredits(){try{const r=await fetch(`${API_BASE}/api/credits`,{credentials:'same-origin'});const d=await r.json();if(!r.ok)throw Error();document.getElementById('creditBalance').textContent=String(d.balance);await loadAccountProfile();}catch{document.getElementById('creditBalance').textContent='Indisponível';}}
-refreshCredits();
 restoreProgress();
 document.querySelectorAll('[data-provider]').forEach(b=>b.addEventListener('click',()=>{provider.value=b.dataset.provider;provider.dispatchEvent(new Event('change'));}));
 document.querySelector('[data-open-photoga]').addEventListener('click',()=>{document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.tab==='photoga'));document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id==='photoga'));document.getElementById('photoGAPrompt').focus();});
