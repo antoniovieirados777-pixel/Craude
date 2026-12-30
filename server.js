@@ -26,7 +26,7 @@ let creditSchemaPromise;
 async function ensureCreditSchema() {
  if (!creditPool) throw new Error("DATABASE_URL não configurada");
  if (!creditSchemaPromise) {
-  const sql = "CREATE TABLE IF NOT EXISTS craude_credit_accounts (session_hash TEXT PRIMARY KEY, account_type TEXT NOT NULL DEFAULT 'guest', provider_subject TEXT, balance INTEGER NOT NULL DEFAULT 40 CHECK (balance >= 0), daily_grant_date DATE, created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(), UNIQUE(account_type, provider_subject)); CREATE TABLE IF NOT EXISTS craude_credit_ledger (id BIGSERIAL PRIMARY KEY, session_hash TEXT NOT NULL REFERENCES craude_credit_accounts(session_hash), delta INTEGER NOT NULL, reason TEXT NOT NULL, request_id TEXT NOT NULL UNIQUE, created_at TIMESTAMPTZ DEFAULT NOW()); CREATE TABLE IF NOT EXISTS craude_user_progress (session_hash TEXT PRIMARY KEY REFERENCES craude_credit_accounts(session_hash) ON DELETE CASCADE, progress JSONB NOT NULL DEFAULT '{}'::jsonb, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW());";
+  const sql = "CREATE TABLE IF NOT EXISTS craude_credit_accounts (session_hash TEXT PRIMARY KEY, account_type TEXT NOT NULL DEFAULT 'guest', provider_subject TEXT, balance INTEGER NOT NULL DEFAULT 5000 CHECK (balance >= 0), daily_grant_date DATE, created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW(), UNIQUE(account_type, provider_subject)); CREATE TABLE IF NOT EXISTS craude_credit_ledger (id BIGSERIAL PRIMARY KEY, session_hash TEXT NOT NULL REFERENCES craude_credit_accounts(session_hash), delta INTEGER NOT NULL, reason TEXT NOT NULL, request_id TEXT NOT NULL UNIQUE, created_at TIMESTAMPTZ DEFAULT NOW()); CREATE TABLE IF NOT EXISTS craude_user_progress (session_hash TEXT PRIMARY KEY REFERENCES craude_credit_accounts(session_hash) ON DELETE CASCADE, progress JSONB NOT NULL DEFAULT '{}'::jsonb, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()); CREATE TABLE IF NOT EXISTS craude_schema_migrations (migration_key TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()); DO $ BEGIN IF NOT EXISTS (SELECT 1 FROM craude_schema_migrations WHERE migration_key='guest_credits_5000_v1') THEN INSERT INTO craude_credit_ledger(session_hash,delta,reason,request_id) SELECT session_hash,5000-balance,'guest_grant_5000','guest-grant-5000-'||session_hash FROM craude_credit_accounts WHERE account_type='guest' AND balance<>5000 ON CONFLICT(request_id) DO NOTHING; UPDATE craude_credit_accounts SET balance=5000,updated_at=NOW() WHERE account_type='guest'; INSERT INTO craude_schema_migrations(migration_key) VALUES('guest_credits_5000_v1'); END IF; END $;";
   creditSchemaPromise = creditPool.query(sql).catch(e => { creditSchemaPromise = null; throw e; });
  }
  return creditSchemaPromise;
@@ -38,12 +38,12 @@ app.use("/api", async (req, res, next) => {
   const authToken=readCookie(req.headers.cookie,"craude_auth");
   if(/^[A-Za-z0-9_-]{40,80}$/.test(authToken)){
    const auth=await creditPool.query("SELECT user_id FROM craude_auth_sessions WHERE token_hash=$1 AND expires_at>NOW()",[crypto.createHash("sha256").update(authToken).digest("hex")]);
-   if(auth.rows[0]){req.user={id:auth.rows[0].user_id};req.creditSessionHash=crypto.createHash("sha256").update("craude-user:"+req.user.id).digest("hex");await creditPool.query("INSERT INTO craude_credit_accounts(session_hash,account_type,provider_subject,balance) VALUES($1,'email',$2,40) ON CONFLICT(session_hash) DO NOTHING",[req.creditSessionHash,String(req.user.id)]);req.creditReady=true;return next();}
+   if(auth.rows[0]){req.user={id:auth.rows[0].user_id};req.creditSessionHash=crypto.createHash("sha256").update("craude-user:"+req.user.id).digest("hex");await creditPool.query("INSERT INTO craude_credit_accounts(session_hash,account_type,provider_subject,balance) VALUES($1,'email',$2,5000) ON CONFLICT(session_hash) DO NOTHING",[req.creditSessionHash,String(req.user.id)]);req.creditReady=true;return next();}
   }
   let token = readCookie(req.headers.cookie, "craude_guest");
   if (!/^[A-Za-z0-9_-]{40,80}$/.test(token)) { token = crypto.randomBytes(32).toString("base64url"); const secure = req.secure || req.headers["x-forwarded-proto"] === "https"; res.append("Set-Cookie", "craude_guest=" + token + "; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000" + (secure ? "; Secure" : "")); }
   req.creditSessionHash = crypto.createHash("sha256").update(token).digest("hex");
-  await creditPool.query("INSERT INTO craude_credit_accounts(session_hash,balance) VALUES($1,40) ON CONFLICT(session_hash) DO NOTHING", [req.creditSessionHash]);
+  await creditPool.query("INSERT INTO craude_credit_accounts(session_hash,balance) VALUES($1,5000) ON CONFLICT(session_hash) DO NOTHING", [req.creditSessionHash]);
   req.creditReady = true;
  } catch(e) { req.creditReady = false; console.error("Credits DB:", e.message); }
  next();
@@ -58,7 +58,7 @@ async function reserveImageCredit(req) {
  } catch(e) { await c.query("ROLLBACK").catch(()=>{}); throw e; } finally { c.release(); }
 }
 async function refundImageCredit(req) { if (!req.creditReady) return; const c=await creditPool.connect(); try { await c.query("BEGIN"); await c.query("UPDATE craude_credit_accounts SET balance=balance+10,updated_at=NOW() WHERE session_hash=$1",[req.creditSessionHash]); await c.query("INSERT INTO craude_credit_ledger(session_hash,delta,reason,request_id) VALUES($1,10,'image_failed_refund',$2)",[req.creditSessionHash,crypto.randomUUID()]); await c.query("COMMIT"); } catch(e) { await c.query("ROLLBACK").catch(()=>{}); console.error("Credit refund:",e.message); } finally { c.release(); } }
-app.get("/api/credits", async (req,res) => { try { const a=await creditBalance(req); return res.json({balance:a.balance,accountType:a.account_type,imageCost:10,dailyGuestAllowance:40,loginAvailable:false}); } catch { return res.status(503).json({error:"Não foi possível consultar seus créditos."}); } });
+app.get("/api/credits", async (req,res) => { try { const a=await creditBalance(req); return res.json({balance:a.balance,accountType:a.account_type,imageCost:10,dailyGuestAllowance:5000,loginAvailable:false}); } catch { return res.status(503).json({error:"Não foi possível consultar seus créditos."}); } });
 
 // Progresso persistente da sessão: os dados ficam no servidor e são isolados pelo cookie HttpOnly.
 app.get("/api/progress", async (req,res) => {
