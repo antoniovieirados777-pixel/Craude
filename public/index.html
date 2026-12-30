@@ -372,7 +372,7 @@ document.getElementById('photoGAForm').addEventListener('submit',async e=>{
   if(!data.image||typeof data.image!=='string'||!data.image.startsWith('data:image/'))throw new Error('O FLUX não retornou uma imagem válida.');
   const img=document.createElement('img');img.src=data.image;img.alt='Imagem criada pela photoGA';img.loading='lazy';img.style.cssText='display:block;width:100%;height:auto;border-radius:14px;border:1px solid var(--line)';result.appendChild(img);const save=document.createElement('a');save.href=data.image;save.download='photoga-'+Date.now()+'.jpg';save.textContent='Salvar imagem';save.style.cssText='display:inline-block;margin-top:10px;padding:10px 14px;border-radius:10px;background:#243653;color:#eff5ff;text-decoration:none;font-weight:800';result.appendChild(save);
   await refreshCredits();status.textContent='Imagem criada pela photoGA • variante '+(data.variant||'balanced')+' • 10 créditos utilizados.';
- }catch(err){await refreshCredits();status.textContent='⚠️ A photoGA está em fase de testes. Se a imagem não for gerada, isso é normal nesta fase. Tente novamente mais tarde. Detalhe: '+err.message;}
+ }catch(err){await refreshCredits();status.textContent='⚠️ A photoGA não conseguiu gerar a imagem. Isso é normal: ela ainda está em fase de testes.';}
  finally{btn.disabled=false;}
 });
 async function refreshPhotoGAStatus(){
