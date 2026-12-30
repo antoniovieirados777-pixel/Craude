@@ -423,7 +423,7 @@ app.post("/api/auth/forgot-password",limitAuth,async(req,res)=>{
  try{
   await ensurePasswordResetSchema();
   const email=String(req.body.email||"").trim().toLowerCase();
-  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||email.length>254)return res.status(400).json({error:"Informe um e-mail válido."});
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254)return res.status(400).json({error:"Informe um e-mail válido."});
   const user=await creditPool.query("SELECT id FROM craude_users WHERE email=$1",[email]);
   if(!user.rowCount)return res.json({sent:true,message:"Se existir uma conta com esse e-mail, enviaremos um código."});
   const apiKey=(process.env.RESEND_API_KEY||"").trim();
@@ -444,7 +444,7 @@ app.post("/api/auth/reset-password",limitAuth,async(req,res)=>{
  try{
   await ensurePasswordResetSchema();
   const email=String(req.body.email||"").trim().toLowerCase(),code=String(req.body.code||"").trim(),password=String(req.body.password||"");
-  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)||!/^\\d{6}$/.test(code))return res.status(400).json({error:"Confira o e-mail e o código de 6 dígitos."});
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||!/^\d{6}$/.test(code))return res.status(400).json({error:"Confira o e-mail e o código de 6 dígitos."});
   if(password.length<12||password.length>128)return res.status(400).json({error:"A nova senha deve ter entre 12 e 128 caracteres."});
   const reset=await creditPool.query("SELECT code_hash,expires_at,attempts FROM craude_password_resets WHERE email=$1",[email]);
   if(!reset.rowCount||new Date(reset.rows[0].expires_at)<new Date()||reset.rows[0].attempts>=5)return res.status(400).json({error:"Código inválido ou expirado. Solicite outro código."});
