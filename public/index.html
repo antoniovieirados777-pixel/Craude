@@ -235,7 +235,7 @@ form :user-invalid:focus{box-shadow:0 0 0 3px rgba(255,77,95,.28)!important}
 .login-status{text-align:center;color:#9eafc9;font-size:11px;line-height:1.5;margin:15px 0 0}
 @media(max-width:480px){.account-dialog-new{padding:25px 19px!important}.account-dialog-new h2{font-size:24px}}
 </style></head><body><div class="wrap">
-<header><div class="brand"><div class="logo">C</div><div><h1>CRAude</h1><div class="muted">Seu espaço para conversar, criar e transformar ideias em projetos 🤖</div></div></div><div class="account-area"><button id="installAppBtn" type="button" style="display:inline-flex;border:1px solid #fb923c;background:linear-gradient(135deg,#fb923c,#c2410c);color:#1b1008;border-radius:12px;padding:10px 14px;font-weight:850;cursor:pointer">＋ Instalar pelo site</button><button id="installHelpBtn" type="button" style="display:inline-flex;border:1px solid #64748b;background:#17243a;color:#eff5ff;border-radius:12px;padding:10px 14px;font-weight:750;cursor:pointer">Como instalar (iOS / Android)</button><div class="status">● ASSISTENTE • ONLINE QUANDO CONFIGURADO</div></div></header>
+<header><div class="brand"><div class="logo">C</div><div><h1>CRAude</h1><div class="muted">Seu espaço para conversar, criar e transformar ideias em projetos 🤖</div></div></div><div class="account-area"><button id="installAppBtn" type="button" style="display:inline-flex;border:1px solid #fb923c;background:linear-gradient(135deg,#fb923c,#c2410c);color:#1b1008;border-radius:12px;padding:10px 14px;font-weight:850;cursor:pointer">＋ Instalar pelo site</button><button id="installHelpBtn" type="button" style="display:inline-flex;border:1px solid #64748b;background:#17243a;color:#eff5ff;border-radius:12px;padding:10px 14px;font-weight:750;cursor:pointer">Como instalar (iOS / Android)</button><div class="account-credit" aria-live="polite"><span>🪙</span><span><b id="creditBalance">—</b> créditos</span></div><div class="status" id="deviceStatus">● Preparando identificação segura…</div></div></header>
 <section id="installGuide" aria-labelledby="installGuideTitle" hidden style="margin:14px 0;padding:18px;border:1px solid #fb923c;border-radius:18px;background:linear-gradient(135deg,#17243a,#241b2d)">
 <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><h2 id="installGuideTitle" style="margin:0">Instalar CRAude no celular</h2><button id="closeInstallGuide" type="button" aria-label="Fechar tutorial" style="border:1px solid #64748b;background:#0b1424;color:#fff;border-radius:10px;padding:8px 12px">Fechar ✕</button></div>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:14px">
@@ -278,11 +278,11 @@ form :user-invalid:focus{box-shadow:0 0 0 3px rgba(255,77,95,.28)!important}
   </section>
   <section class="policy-gate-section">
    <strong>🛡️ Segurança da conta</strong>
-   <p>Proteja sua senha, não compartilhe códigos de acesso e encerre a sessão em aparelhos compartilhados. O CRAUDE usa seu e-mail e senha para autenticar sua conta.</p>
+   <p>O CRAUDE não pede login nesta versão. Para manter seus créditos e conversas, ele usa um cookie aleatório protegido neste navegador. Não coletamos seu número de telefone nem fazemos identificação física do aparelho. Se você limpar os dados do navegador ou trocar de aparelho, a sessão pode não ser recuperada.</p>
   </section>
   <section class="policy-gate-section">
    <strong>👤 Acesso às contas</strong>
-   <p>Entre somente na sua própria conta. Não tente acessar contas de outras pessoas. A aceitação destas orientações não substitui os termos e a política de privacidade completos do serviço.</p>
+   <p>Seu acesso é de visitante e fica associado a esta sessão do navegador. O progresso é salvo no servidor quando a conexão e o armazenamento estão disponíveis. A aceitação destas orientações não substitui os termos e a política de privacidade completos do serviço.</p>
   </section>
   <label class="policy-gate-consent"><input id="policyGateAccepted" type="checkbox"> Li e aceito as orientações de privacidade e segurança.</label>
   <button id="policyGateContinue" type="button" disabled>ACEITAR E CONTINUAR</button>
@@ -291,6 +291,21 @@ form :user-invalid:focus{box-shadow:0 0 0 3px rgba(255,77,95,.28)!important}
 </div>
 <script>
 const API_BASE='https://craude.onrender.com';
+async function refreshCredits(){
+ const balance=document.getElementById('creditBalance');
+ const device=document.getElementById('deviceStatus');
+ try{
+  const r=await fetch(`${API_BASE}/api/credits`,{credentials:'same-origin',cache:'no-store'});
+  const d=await r.json();
+  if(!r.ok)throw new Error(d.error||'indisponível');
+  if(balance)balance.textContent=Number(d.balance).toLocaleString('pt-BR');
+  if(device)device.textContent='● Visitante reconhecido neste navegador • progresso e créditos vinculados à sessão';
+ }catch{
+  if(balance)balance.textContent='—';
+  if(device)device.textContent='● Não foi possível confirmar a sessão salva';
+ }
+}
+refreshCredits();
 const form=document.querySelector('#form'),input=document.querySelector('#input'),send=document.querySelector('#send'),messages=document.querySelector('#messages'),notice=document.querySelector('#notice'),provider=document.querySelector('#provider'),providerHint=document.querySelector('#providerHint');
 let currentDisplayName='Você';
 function bubble(text,role,label){const d=document.createElement('div');d.className='msg '+(role==='user'?'user':'bot');const w=document.createElement('div');w.className='who';w.textContent=label||(role==='user'?currentDisplayName.toUpperCase():provider.options[provider.selectedIndex].text.toUpperCase());const cleanText=role==='user'?String(text):String(text).replace(/\*/g,'');d.append(w,document.createTextNode(cleanText));messages.append(d);messages.scrollTop=messages.scrollHeight}
