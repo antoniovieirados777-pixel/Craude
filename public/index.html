@@ -331,6 +331,15 @@ async function restoreProgress(){
   const d=await r.json();
   for(const key of ['openai','grok','gemini','claude'])chatHistories[key]=Array.isArray(d.progress?.[key])?d.progress[key]:[];
   if(chatHistories[activeProvider]?.length){
+   const initialDemoPrompt='CRAude, me ensine a criar um jogo no Roblox do zero, passo a passo.';
+   if(chatHistories[activeProvider].length===1 && chatHistories[activeProvider][0]?.role==='user' && String(chatHistories[activeProvider][0]?.content||'').trim()===initialDemoPrompt){
+    chatHistories[activeProvider]=[];
+    history=[];
+    messages.innerHTML='<div class="msg bot"><div class="who">CRAUDE</div>Olá! 🤖 Sou o CRAude. Conte o que você quer fazer e vamos organizar tudo em etapas.</div>';
+    chatMessages[activeProvider]=messages.innerHTML;
+    saveProgress();
+    return;
+   }
    history=chatHistories[activeProvider];
    messages.replaceChildren();
    for(const item of history)bubble(item.content,item.role,item.role==='user'?'VOCÊ':provider.options[provider.selectedIndex].text.toUpperCase());
