@@ -280,7 +280,7 @@ form :user-invalid:focus{box-shadow:0 0 0 3px rgba(255,77,95,.28)!important}
    <button id="recoveryBack" type="button" class="account-provider">Voltar para entrar</button>
   </section>
   <button id="profileOpen" type="button" class="account-provider">Personalizar nome e avatar</button>
-  <p id="accountSetupNote" role="status">Cadastro próprio por e-mail e senha. Senhas são protegidas no servidor; Use “Esqueceu a senha?” para iniciar a recuperação por e-mail.</p>
+  <p id="accountSetupNote" role="status">Acesso exclusivo pela conta CRAUDE. Crie uma conta para receber 5.000 C uma única vez.</p>
  </div>
 </div>
 <div class="account-modal" id="profileModal" role="dialog" aria-modal="true" aria-labelledby="profileTitle">
@@ -455,52 +455,6 @@ accountForm?.addEventListener('submit',async e=>{
  finally{submit.disabled=false;submit.textContent=accountMode==='login'?'Entrar':'Criar conta';}
 });
 
-
-const recoveryPanel=document.getElementById('passwordRecovery');
-document.getElementById('forgotPasswordOpen')?.addEventListener('click',()=>{
- recoveryPanel.hidden=false;
- document.getElementById('accountForm').hidden=true;
- document.getElementById('accountMode').hidden=true;
- document.getElementById('profileOpen').hidden=true;
- document.getElementById('forgotPasswordOpen').hidden=true;
- document.getElementById('recoveryEmail').value=document.getElementById('accountEmail').value.trim();
- document.getElementById('recoveryMessage').textContent='Digite seu e-mail para receber um código de 6 dígitos.';
-});
-document.getElementById('recoveryClose')?.addEventListener('click',()=>document.getElementById('recoveryBack')?.click());
-document.getElementById('recoveryBack')?.addEventListener('click',()=>{
- recoveryPanel.hidden=true;
- document.getElementById('recoveryResetForm').hidden=true;
- document.getElementById('recoveryRequestForm').hidden=false;
- document.getElementById('accountForm').hidden=false;
- document.getElementById('accountMode').hidden=false;
- document.getElementById('profileOpen').hidden=false;
- document.getElementById('forgotPasswordOpen').hidden=false;
-});
-document.getElementById('recoveryRequestForm')?.addEventListener('submit',async e=>{
- e.preventDefault();const email=document.getElementById('recoveryEmail').value.trim().toLowerCase();
- const btn=document.getElementById('recoverySend'),msg=document.getElementById('recoveryMessage');
- btn.disabled=true;btn.textContent='Enviando…';msg.textContent='Solicitando o código…';
- try{
-  const r=await fetch('/api/auth/forgot-password',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({email})});
-  const d=await r.json();if(!r.ok)throw new Error(d.error||'Não foi possível enviar o código.');
-  msg.textContent=d.message||'Se existir uma conta com esse e-mail, enviaremos um código. Confira o spam.';
-  document.getElementById('recoveryResetForm').hidden=false;
- }catch(err){msg.textContent=err.message;}
- finally{btn.disabled=false;btn.textContent='Enviar código por e-mail';}
-});
-document.getElementById('recoveryResetForm')?.addEventListener('submit',async e=>{
- e.preventDefault();const btn=document.getElementById('recoveryConfirm'),msg=document.getElementById('recoveryMessage');
- btn.disabled=true;btn.textContent='Verificando…';
- try{
-  const r=await fetch('/api/auth/reset-password',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({email:document.getElementById('recoveryEmail').value.trim().toLowerCase(),code:document.getElementById('recoveryCode').value.trim(),password:document.getElementById('recoveryNewPassword').value})});
-  const d=await r.json();if(!r.ok)throw new Error(d.error||'Não foi possível trocar a senha.');
-  msg.textContent=d.message||'Senha alterada. Entre novamente.';
-  document.getElementById('recoveryRequestForm').hidden=true;
-  document.getElementById('recoveryResetForm').hidden=true;
-  document.getElementById('recoveryBack').textContent='Voltar para entrar';
- }catch(err){msg.textContent=err.message;}
- finally{btn.disabled=false;btn.textContent='Confirmar código e trocar senha';}
-});
 
 document.getElementById('accountOpen')?.addEventListener('click',()=>accountModal.classList.add('open'));
 document.getElementById('accountClose')?.addEventListener('click',()=>accountModal.classList.remove('open'));
