@@ -280,8 +280,12 @@ form :user-invalid:focus{box-shadow:0 0 0 3px rgba(255,77,95,.28)!important}
    <input id="accountPassword" type="password" autocomplete="current-password" minlength="12" maxlength="128" placeholder="Digite sua senha" required>
    <button id="accountSubmit" class="login-submit" type="submit">Entrar com CRAUDE</button>
   </form>
-  <button id="accountMode" type="button" class="craude-create-link">Não tem conta? Criar conta CRAUDE</button>
-  <p id="accountSetupNote" class="login-status" role="status">No primeiro cadastro, você recebe 5.000 C uma única vez.</p>
+  <section class="login-security" aria-label="Privacidade e segurança">
+   <strong>🔒 Privacidade e segurança</strong>
+   <p>Seu acesso é protegido por e-mail e senha. Não compartilhe sua senha nem códigos de acesso. Use uma senha exclusiva e saia da conta em aparelhos compartilhados.</p>
+   <label class="security-consent"><input id="accountSecurityConsent" type="checkbox" required> Entendi as orientações de segurança.</label>
+  </section>
+  <p id="accountSetupNote" class="login-status" role="status">Digite seu e-mail e sua senha para entrar.</p>
  </div>
 </div>
 <div class="account-modal" id="profileModal" role="dialog" aria-modal="true" aria-labelledby="profileTitle">
@@ -436,24 +440,23 @@ if(craudeInstallButton){
 const accountModal=document.getElementById('accountModal');
 let accountMode='login';
 const accountForm=document.getElementById('accountForm');
-const accountModeButton=document.getElementById('accountMode');
 const accountNote=document.getElementById('accountSetupNote');
-accountModeButton?.addEventListener('click',()=>{accountMode=accountMode==='login'?'signup':'login';document.getElementById('accountSubmit').textContent=accountMode==='login'?'Entrar':'Criar conta';document.getElementById('accountPassword').autocomplete=accountMode==='login'?'current-password':'new-password';accountModeButton.textContent=accountMode==='login'?'Criar uma conta':'Já tenho uma conta — entrar';});
 accountForm?.addEventListener('submit',async e=>{
  e.preventDefault();
  const email=document.getElementById('accountEmail').value.trim();
  const password=document.getElementById('accountPassword').value;
+ const consent=document.getElementById('accountSecurityConsent');
  const submit=document.getElementById('accountSubmit');
- submit.disabled=true;submit.textContent='Aguarde…';accountNote.textContent='Conectando à sua conta CRAUDE…';
+ if(!consent?.checked){accountNote.textContent='Confirme que leu as orientações de segurança para continuar.';return;}
+ submit.disabled=true;submit.textContent='Aguarde…';accountNote.textContent='Verificando sua conta CRAUDE…';
  try{
-  const endpoint=accountMode==='signup'?'/api/auth/register':'/api/auth/login';
-  const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({email,password})});
+  const response=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify({email,password})});
   const data=await response.json();
-  if(!response.ok)throw new Error(data.error||'Não foi possível autenticar.');
-  accountNote.textContent=accountMode==='signup'?'Conta CRAUDE criada! Você recebeu 5.000 C.':'Login realizado com sucesso.';
+  if(!response.ok)throw new Error(data.error||'Não foi possível entrar.');
+  accountNote.textContent='Login realizado com sucesso.';
   accountModal.classList.remove('open');await refreshCredits();
  }catch(err){accountNote.textContent=err.message||'Falha ao conectar.';}
- finally{submit.disabled=false;submit.textContent=accountMode==='login'?'Entrar':'Criar conta';}
+ finally{submit.disabled=false;submit.textContent='Entrar';}
 });
 
 
@@ -491,7 +494,7 @@ document.getElementById('profileForm')?.addEventListener('submit',async e=>{e.pr
 .craude-login-v2 .login-form input:focus{border-color:#70e7ef;box-shadow:0 0 0 3px rgba(112,231,239,.12)}
 .craude-login-v2 .login-submit{min-height:52px;margin-top:12px;border:0;border-radius:14px;background:linear-gradient(110deg,#70e7ef,#a9b8ff);color:#07111c;font-size:15px;font-weight:900;cursor:pointer}
 .craude-login-v2 .login-submit:disabled{opacity:.6}
-.craude-create-link{display:block;width:100%;margin-top:15px;padding:10px;border:0;background:transparent;color:#9cecf0;font-size:13px;font-weight:800;cursor:pointer}
+.login-security{margin-top:17px;padding:13px;border:1px solid rgba(112,231,239,.22);border-radius:13px;background:rgba(5,13,27,.62);font-size:12px;color:#c4d2e6}.login-security strong{color:#8cecf0;font-size:13px}.login-security p{margin:6px 0 10px;line-height:1.5}.security-consent{display:flex;align-items:flex-start;gap:8px;color:#e5edf9;font-weight:650}.security-consent input{width:17px;height:17px;min-height:17px;flex:0 0 auto;margin:1px 0 0;accent-color:#70e7ef}
 .craude-login-v2 .login-status{min-height:20px;margin:12px 0 0;text-align:center;font-size:12px;color:#aebdd4}
 .craude-login-v2 .account-close{position:absolute;right:14px;top:12px;width:36px;height:36px;border-radius:11px;background:rgba(255,255,255,.06);font-size:25px}
 @media(max-width:480px){.craude-login-v2{padding:27px 20px 22px!important}.craude-login-v2 #accountTitle{font-size:24px}}
